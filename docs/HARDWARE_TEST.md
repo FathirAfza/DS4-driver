@@ -311,5 +311,10 @@ Selama jalan, gerakkan stick dan tekan tombol supaya report mengalir. Tempel bar
 | 8 Des 2026 | rumble (run 2) | USB | 4.952 report, 4 jendela | 15 sampai 20 | 55 sampai 130 | 185 | 0 ditolak. |
 | 8 Des 2026 | lightbar | USB | 575 report, 1 jendela | 15 | 50 | 74 | Run hanya ±4,6 detik (satu jendela parsial), kurang dari 30 detik yang diminta: bukan baseline yang layak. |
 | 8 Des 2026 | idle / rumble / lightbar (run ulang, 07:20 sampai 07:21 UTC) | USB | 2.397 / 1.941 / 1.442 report | idle 20 sampai 40, rumble 20 sampai 50, lightbar 15 | idle 105 sampai 130, rumble 115 sampai 130, lightbar 29 sampai 55 | idle 208, rumble 159, lightbar 85 | Dikirim sebagai "hasil Bluetooth", tapi log menunjukkan `transport="usb"` dan `vigem backend ready (Usb)`: **ini USB, bukan BT**. Tiap run hanya 3 sampai 20 detik (lightbar ±11 detik, baris `stopped` terpotong). Lightbar kini punya satu jendela penuh (10 detik) di USB. |
+| 8 Des 2026 | idle | Bluetooth | 2.339 report, 2 jendela (±12,7 s) | 15 sampai 20 | 45 sampai 130 | 370 | Aktivasi penuh (feature `0x02`/`0x05` ok, output `0x11` via `write`). 0 ditolak. Laju ±184 report/s. |
+| 8 Des 2026 | rumble | Bluetooth | 2.202 report, 2 jendela (±12 s) | 15 sampai 20 | 40 sampai 100 | 147 | 0 ditolak. Belum dikonfirmasi apakah rumble aktif selama run. |
+| 8 Des 2026 | lightbar | Bluetooth | 4.227 report, 3 jendela (±22,5 s) | 15 | 35 sampai 55 | 96 | 1 report ditolak `bad_crc` (glitch awal setelah aktivasi yang sudah dikenal, dibuang). |
 
-Semua baris: build **debug** (`cargo run` tanpa `--release`), laju report USB ±125/s (1.250 per 10 detik). Hanya USB; Bluetooth belum diukur. Hanya span "HID read selesai → submit ke ViGEmBus" yang diukur. Waktu penulisan output report (rumble/lightbar) **tidak** masuk span itu, jadi angka ini belum menjawab hipotesis M4b (penulisan output menahan pembacaan berikutnya).
+Run Bluetooth: 12 sampai 22 detik, di bawah 30 detik yang diminta, tapi tiap skenario punya ≥1 jendela penuh.
+
+Semua baris: build **debug** (`cargo run` tanpa `--release`), laju report USB ±125/s (1.250 per 10 detik). USB dan Bluetooth. Hanya span "HID read selesai → submit ke ViGEmBus" yang diukur. Waktu penulisan output report (rumble/lightbar) **tidak** masuk span itu, jadi angka ini belum menjawab hipotesis M4b (penulisan output menahan pembacaan berikutnya).
