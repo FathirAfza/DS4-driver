@@ -2,6 +2,7 @@
 
 mod commands;
 mod hexline;
+mod rate;
 mod render;
 mod run;
 mod watch;
@@ -79,6 +80,16 @@ enum Command {
         #[arg(long, value_enum, default_value_t = run::LogArg::Debug)]
         log: run::LogArg,
     },
+    /// Bluetooth only: send `hw_control = 0xC0 | interval` and measure how fast reports
+    /// arrive (PRD D7 experiment). Switch the controller off and on between runs.
+    Rate {
+        /// Report interval to send: 0 (none, today's default), 1, 2 or 4.
+        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u8).range(0..=4))]
+        interval: u8,
+        /// Measuring time in seconds.
+        #[arg(long, default_value_t = 10)]
+        secs: u64,
+    },
     /// Reconnect test: wait for the controller to connect N times (switch it off and on).
     Watch {
         /// Stop after this many successful connections.
@@ -114,6 +125,7 @@ fn main() -> Result<()> {
             commands::rumble(&filter, cli.device, weak, strong, ms)
         }
         Command::Calib => commands::calib(&filter, cli.device),
+        Command::Rate { interval, secs } => rate::rate(&filter, cli.device, interval, secs),
         Command::Run {
             backend,
             scenario,
@@ -213,6 +225,42 @@ mod tests {
             }
         ));
         assert!(Cli::try_parse_from(["ds4ctl", "run", "--backend", "nope"]).is_err());
+    }
+
+    #[test]
+    fn parses_rate_options() {
+        let cli = Cli::try_parse_from(["ds4ctl", "rate"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Rate {
+                interval: 0,
+                secs: 10
+            }
+        ));
+        let cli =
+            Cli::try_parse_from(["ds4ctl", "rate", "--interval", "4", "--secs", "30"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Rate {
+                interval: 4,
+                secs: 30
+            }
+        ));
+        assert!(Cli::try_parse_from(["ds4ctl", "rate", "--interval", "5"]).is_err());
+        // 3 is within the clap range but is rejected by the command itself.
+        assert!(Cli::try_parse_from(["ds4ctl", "rate", "--interval", "3"]).is_ok());
+    }
+
+    #[test]
+    fn parses_the_stress_scenario() {
+        let cli = Cli::try_parse_from(["ds4ctl", "run", "--scenario", "stress"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Run {
+                scenario: run::ScenarioArg::Stress,
+                ..
+            }
+        ));
     }
 
     #[test]

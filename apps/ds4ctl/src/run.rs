@@ -12,7 +12,7 @@ use anyhow::{Context, Result, anyhow};
 use app_core::{Controls, Scenario, SessionConfig, SessionError, run as run_session};
 use clap::ValueEnum;
 use ds4_hid::DeviceFilter;
-use ds4_map::FeedbackMailbox;
+use ds4_map::{Feedback, FeedbackMailbox};
 use ds4_proto::Rgb;
 use vpad::{Backend, NullBackend, VpadError};
 
@@ -36,6 +36,10 @@ pub enum ScenarioArg {
     Rumble,
     /// `ds4ctl` cycles the lightbar colour about ten times a second.
     Lightbar,
+    /// Worst case for output writes: `ds4ctl` flips rumble and lightbar every
+    /// 2 ms, so the session writes as often as its 5 ms limit allows. The
+    /// controller buzzes and flashes; hold it loosely.
+    Stress,
 }
 
 /// Log verbosity.
@@ -57,6 +61,7 @@ impl From<ScenarioArg> for Scenario {
             ScenarioArg::Idle => Self::Idle,
             ScenarioArg::Rumble => Self::Rumble,
             ScenarioArg::Lightbar => Self::Lightbar,
+            ScenarioArg::Stress => Self::Stress,
         }
     }
 }
@@ -80,6 +85,47 @@ const LIGHTBAR_CYCLE: [Rgb; 6] = [
     Rgb { r: 64, g: 0, b: 64 },
 ];
 const LIGHTBAR_STEP: Duration = Duration::from_millis(100);
+/// How often the `stress` scenario flips rumble and colour.
+const STRESS_STEP: Duration = Duration::from_millis(2);
+
+/// Starts the thread that drives the `lightbar` and `stress` scenarios.
+fn spawn_driver(
+    scenario: ScenarioArg,
+    controls: &Arc<Controls>,
+    mailbox: &FeedbackMailbox,
+) -> Option<thread::JoinHandle<()>> {
+    let controls = Arc::clone(controls);
+    match scenario {
+        ScenarioArg::Idle | ScenarioArg::Rumble => None,
+        ScenarioArg::Lightbar => Some(thread::spawn(move || {
+            for colour in LIGHTBAR_CYCLE.iter().cycle() {
+                if controls.stop_requested() {
+                    break;
+                }
+                controls.set_led(*colour);
+                thread::sleep(LIGHTBAR_STEP);
+            }
+        })),
+        ScenarioArg::Stress => {
+            let mailbox = mailbox.clone();
+            Some(thread::spawn(move || {
+                let colours = [Rgb { r: 64, g: 0, b: 0 }, Rgb { r: 0, g: 0, b: 64 }];
+                let mut on = false;
+                while !controls.stop_requested() {
+                    on = !on;
+                    mailbox.post(Feedback {
+                        large_motor: if on { 255 } else { 0 },
+                        small_motor: if on { 0 } else { 255 },
+                    });
+                    controls.set_led(colours[usize::from(on)]);
+                    thread::sleep(STRESS_STEP);
+                }
+                // The session restores the controller; make sure the game-side value is quiet.
+                mailbox.post(Feedback::default());
+            }))
+        }
+    }
+}
 
 pub fn run(
     filter: &DeviceFilter,
@@ -128,18 +174,7 @@ pub fn run(
         ctrlc::set_handler(move || controls.request_stop())
             .context("cannot install Ctrl+C handler")?;
     }
-    let cycler = (scenario == ScenarioArg::Lightbar).then(|| {
-        let controls = Arc::clone(&controls);
-        thread::spawn(move || {
-            for colour in LIGHTBAR_CYCLE.iter().cycle() {
-                if controls.stop_requested() {
-                    break;
-                }
-                controls.set_led(*colour);
-                thread::sleep(LIGHTBAR_STEP);
-            }
-        })
-    });
+    let cycler = spawn_driver(scenario, &controls, &mailbox);
 
     let cfg = SessionConfig {
         scenario: scenario.into(),
