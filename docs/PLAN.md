@@ -250,18 +250,19 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 ### M5 — Tray app + jendela pengaturan · L · dites oleh: agent + Afza
 - [ ] Prasyarat desain: Afza mereview mock menu dan jendela pengaturan di figcraft (siluet ikon sudah diterima 8 Des 2026; file desain disimpan Afza di luar repo)
 - [ ] Prasyarat desain: ekspor aset ke `assets/` (PNG 16/20/24/32 per status + `.ico`). Butuh OK Afza dan alat konversi `.ico` yang belum dipilih
-- [ ] Binary `ds4tray` dengan `#![windows_subsystem = "windows"]`
-- [ ] Event loop `winit` + `tray-icon`. Ikon tray dibuat **setelah** event loop benar-benar jalan (anjuran dokumentasi tray-icon); event tray/menu diteruskan lewat `EventLoopProxy`
+- [x] Binary `ds4tray` dengan `#![windows_subsystem = "windows"]`
+- [x] Event loop `winit` + `tray-icon`. Ikon tray dibuat **setelah** event loop benar-benar jalan (anjuran dokumentasi tray-icon); event tray/menu diteruskan lewat `EventLoopProxy`
 - [ ] Ikon per status + tooltip (PRD §8), memakai aset dari `assets/`
 - [ ] Menu sesuai PRD §8, termasuk "Pengaturan…" (item yang fiturnya belum ada disembunyikan dulu)
-- [ ] Config: load, save, reload; pakai default kalau rusak
-- [ ] Logging `tracing-appender` ke `%LOCALAPPDATA%\DS4Tray\logs`
-- [ ] Single instance (named mutex)
+- [x] Config: load, save, reload; pakai default kalau rusak
+- [x] Logging `tracing-appender` ke `%LOCALAPPDATA%\DS4Tray\logs`
+- [x] Single instance (named mutex)
 - [ ] Cek backend saat start → notifikasi kalau ViGEmBus tidak ada
 - [ ] ADR-0003 teknologi jendela pengaturan (PRD D3): kandidat egui / Slint / lainnya; syarat lisensi `cargo-deny`, ukur RAM dan waktu buka. Minta OK Afza **sebelum** menambah dependency GUI
 - [ ] Jendela pengaturan (PRD FR-17): kerangka, header info controller, tanpa kartu latensi (ADR-0002). Kartu Lightbar menyusul di M7. Dibuat saat dibuka, dibebaskan saat ditutup, satu instance
 - [ ] Ukur RAM dan startup dengan jendela tertutup (target PRD §7) dan catat RAM saat jendela terbuka
 - **Selesai kalau:** jalan dari tray tanpa jendela konsol; Keluar = controller virtual dicabut dan lightbar kembali default; jendela pengaturan terbuka dari menu dan menampilkan info controller (kartu Lightbar menyusul di M7).
+- Status 8 Des 2026 (belum selesai): kode tray, ControllerManager, config, logging, single instance, dan toast sudah masuk (commit `df00e6a`, `6493ef0`, `0502325`); `fmt`, `clippy -D warnings`, `test --workspace` dan `cargo deny` lulus. Smoke test agent (tanpa controller, APPDATA/LOCALAPPDATA dialihkan ke folder scratch): proses hidup, log dan `config.toml` default tertulis, instance kedua keluar sendiri, RAM tray ±19 MB (build debug). **Belum dicentang dan butuh Afza:** ikon tampil di tray dan terbaca (ikon sementara digambar di kode, bukan aset figcraft), menu klik kanan, toast ViGEmBus (logikanya dites dengan backend palsu, tampilan toast belum dilihat), Keluar mencabut controller virtual dan mengembalikan lightbar (butuh controller), dan semua yang bergantung ADR-0003. Item menu "Pengaturan…" dan jendela menunggu OK ADR-0003 (`docs/adr/0003-jendela-pengaturan.md`, status diusulkan). Menu belum memuat Profil, Lightbar, HidHide, Start with Windows (fiturnya M6/M7, sengaja disembunyikan). Penundaan jujur: `disconnect_grace_secs` belum dipakai (selalu 0).
 
 ### M6 — HidHide · M · dites oleh: agent + Afza
 - [ ] `hidhide-client`: deteksi, whitelist exe sendiri, cloak/uncloak berdasarkan device instance ID
