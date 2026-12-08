@@ -256,6 +256,8 @@ impl Config {
     ///
     /// [`ConfigError::Parse`] when the text is not valid.
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
+        // Some editors save UTF-8 with a byte order mark; TOML itself does not allow one.
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         let mut config: Self = toml::from_str(text)?;
         config.sanitize();
         Ok(config)
@@ -484,6 +486,12 @@ touchpad_click = "back"
         );
         // Fields left out fall back to the defaults.
         assert!((fps.left_deadzone - 0.08).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_ignored() {
+        let config = Config::parse("\u{feff}[general]\nlow_battery_percent = 33\n").unwrap();
+        assert_eq!(config.general.low_battery_percent, 33);
     }
 
     #[test]

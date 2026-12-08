@@ -392,7 +392,8 @@ cargo build --release -p ds4tray -p ds4tray-settings
 Jalankan (tidak ada jendela konsol; ikon muncul di tray, mungkin di balik panah ^):
 
 ```
-.	argetelease\ds4tray.exe
+.	arget
+elease\ds4tray.exe
 ```
 
 Langkah dan yang diperhatikan:
@@ -408,12 +409,27 @@ Langkah dan yang diperhatikan:
 
 Kalau ada langkah yang gagal, salin juga isi folder log (`Open log folder`, berkas terbaru).
 
-Hasil agent, 8 Des 2026 (tanpa controller, build release/debug, APPDATA dan LOCALAPPDATA dialihkan ke folder scratch):
-- Tray hidup dan stabil, log dan `config.toml` default tertulis, instance kedua keluar sendiri (langkah 7 sebagian; toast tidak dilihat).
-- Jendela pengaturan, tiga keadaan dengan `status.toml` buatan (terhubung 75%, baterai 15%, tray tidak jalan): font Segoe UI termuat, tema mengikuti Windows, teks terbaca. Proses release saat terbuka: working set ±103 MB (probe minimal egui sebelumnya 86 sampai 108 MB).
-- Satu `ds4tray.exe` build debug lain sudah jalan di PC (bukan dari agent), working set 6,4 MB; angka tray rilis dan waktu startup belum diukur agent.
+Hasil agent, 8 Des 2026, di PC Afza dengan DS4 v2 di USB (build release; agent mengklik menu tray lewat simulasi mouse, jadi Afza tidak perlu mengetes ulang langkah yang tercatat lulus):
+
+| Langkah | Hasil | Bukti |
+|---|---|---|
+| 1 Menu dan tooltip | Lulus (keadaan terhubung) | Tooltip `DS4Tray · DS4 v2 · USB · 95% (charging)` terbaca lewat UI Automation. Menu: label, `Settings…`, `Open config`, `Reload config`, `Open log folder`, `Exit` (screenshot). Keadaan "No controller" belum dilihat di tray sungguhan. |
+| 2 Colok USB | Sebagian | Pad `Xbox 360 Controller for Windows` muncul; controller terhubung ±0,9 detik setelah start. Tombol dan stick di `joy.cpl` tidak dicek agent (butuh tangan). |
+| 3 Settings… | Lulus | Terbuka dari menu tray; menampilkan `DS4 v2 · USB · 95% · charging` (screenshot). Klik kedua tidak membuat jendela kedua. RAM jendela terbuka: working set 86 sampai 88 MB, private ±94 MB (empat peluncuran, stabil). Penutupan lewat tombol X belum dicoba; proses dihentikan lewat `Stop-Process`. |
+| 4 Bluetooth | Belum | Butuh tangan Afza. |
+| 5 Config | Sebagian | `Reload config` lewat menu jalan (log `config reloaded`). Config rusak: log `config reload: ... not valid`, toast `DS4Tray: config problem` tampil (screenshot), tray tetap jalan. Config asli dipulihkan (dicek identik). Rumble 0,3 di tester browser belum dicoba. |
+| 6 Exit | Sebagian | Pad virtual hilang (1 menjadi 0), proses `ds4tray` hilang, `status.toml` terhapus, log `session ended: 24496 reports ... pad errors 0, refused output reports 0` tanpa peringatan. Lightbar kembali biru belum dilihat. Exit memakan ±2,3 detik antara `exiting` dan sesi berakhir (penyebab belum diselidiki; kemungkinan unplug ViGEm). |
+| 7 Instance ganda | Lulus | Instance kedua keluar sendiri (kode 0), tetap satu proses. Tampilan toast "already running" belum dilihat. |
+| 8 Startup dan RAM | Lulus | `status.toml` muncul 313 ms setelah start. RAM `ds4tray` (jendela tertutup): working set 16,6 MB, private 6,3 MB (target < 30 MB). |
+
+Temuan dari pengetesan ini: berkas config yang disimpan editor dengan BOM UTF-8 ditolak parser; diperbaiki (BOM dibuang) dan pesan toast dipendekkan ke baris pertama.
+
+Satu kejadian tak terjelaskan: sekali dari lima peluncuran jendela pengaturan, prosesnya hilang dalam ±2 detik tanpa jejak crash (tidak ada peristiwa Application Error, tidak ada log panic). Peluncuran ulang 4 kali berikutnya stabil. Kemungkinan jendela ditutup manual; belum terbukti.
+
+Sisa untuk Afza: langkah 4 (Bluetooth), tombol dan stick di `joy.cpl`, rumble setelah Reload config (`rumble_strength = 0.3`), dan lightbar kembali biru setelah Exit.
 
 | Tanggal | Langkah | Hasil | Catatan |
 |---|---|---|---|
-| | 1 sampai 8 | | |
-
+| 8 Des 2026 | 1, 3, 7, 8 | lulus (agent) | Lihat tabel di atas. |
+| 8 Des 2026 | 2, 5, 6 | sebagian (agent) | Sisa butuh tangan Afza. |
+| | 4 dan sisa | | |

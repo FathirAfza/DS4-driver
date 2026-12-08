@@ -244,7 +244,7 @@ impl App {
             tracing::warn!("config reload: {warning}");
             notify::toast(
                 "DS4Tray: config problem",
-                &format!("Using the default settings. {warning}"),
+                &format!("Using the default settings. {}", view::first_line(warning)),
             );
         } else {
             tracing::info!("config reloaded");
@@ -275,7 +275,7 @@ impl ApplicationHandler<UserEvent> for App {
         if let Some(warning) = self.config_warning.take() {
             notify::toast(
                 "DS4Tray: config problem",
-                &format!("Using the default settings. {warning}"),
+                &format!("Using the default settings. {}", view::first_line(&warning)),
             );
         }
         self.drain_events();

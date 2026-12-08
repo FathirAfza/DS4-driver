@@ -75,6 +75,12 @@ pub fn problem_text(problem: &Problem) -> String {
     problem.to_string()
 }
 
+/// The first line of a (possibly multi-line) error, short enough for a toast.
+#[must_use]
+pub fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or(text).trim()
+}
+
 /// Tooltip text. Windows cuts tooltips at 127 characters.
 #[must_use]
 pub fn tooltip(status: &Status) -> String {
@@ -206,6 +212,16 @@ mod tests {
         };
         assert_eq!(tooltip(&status), "DS4Tray · ViGEmBus is not installed");
         assert_eq!(menu_label(&status), "ViGEmBus is not installed");
+    }
+
+    #[test]
+    fn toasts_get_the_first_line_of_an_error() {
+        assert_eq!(
+            first_line("TOML parse error at line 1\n  |\n1 | [general"),
+            "TOML parse error at line 1"
+        );
+        assert_eq!(first_line("one line"), "one line");
+        assert_eq!(first_line(""), "");
     }
 
     #[test]
