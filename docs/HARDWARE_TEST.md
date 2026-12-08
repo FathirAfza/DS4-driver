@@ -290,7 +290,7 @@ Harapan: DS4 bergetar saat game meminta, berhenti saat game berhenti. Motor besa
 
 | Tanggal | USB/BT | Game / tester | Hasil | Catatan |
 |---|---|---|---|---|
-| 8 Des 2026 | USB | tidak disebut | Lulus (laporan Afza) | Rumble jalan dan berhenti normal, tidak nyangkut. Motor besar vs kecil, kekuatan rendah vs penuh, dan Bluetooth **belum dilaporkan**. |
+| 8 Des 2026 | USB | hardwaretester.com/gamepad (tester browser) | Lulus (laporan Afza) | Rumble jalan dan berhenti normal, tidak nyangkut. Motor besar vs kecil, kekuatan rendah vs penuh, dan Bluetooth **belum dilaporkan**. |
 
 ## Tes 13. Baseline latency (M4, bahan M4b)
 
