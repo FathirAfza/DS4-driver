@@ -214,3 +214,14 @@ Controller: DS4 v2 `054c:09cc`, REL `0000` di Bluetooth (REL `0100` di USB), pro
 | 9. Reconnect 20x | Belum | Butuh Afza mematikan dan menyalakan controller. |
 
 Catatan: controller yang sudah masuk mode penuh tetap penuh sampai putus, jadi run kedua dan seterusnya langsung menerima `0x11` (run pertama sempat menerima `0x01` dulu).
+
+### Konfirmasi Afza, Bluetooth, 8 Des 2026 (lightbar dan rumble)
+
+| Cek | Hasil | Catatan |
+|---|---|---|
+| Rumble BT (kecil dan besar) | Lulus | Terasa. Kecil dan besar tidak dibandingkan secara terpisah. |
+| Lightbar BT lewat `ds4ctl led` | Lulus | Merah, hijau, magenta (ungu) dan cyan terlihat berubah. Putih tidak dilaporkan. |
+| Report `0x11` dengan flag `0x03` | Lulus | Isinya identik antara `ds4ctl` dan probe, warna bertahan setelah proses keluar. |
+| `HidD_SetOutputReport` 78 B | Ditolak (error 87) | `write` sudah cukup, fallback tidak berguna untuk report ini. |
+
+Catatan: pada tes pertama (urutan merah, hijau, biru, rumble) lightbar terlihat biru terus. Penyebabnya belum terbukti. Kandidat: controller mendekati auto-off, dan `rumble` mengirim `0,0,64` (biru redup) sebagai warna idle sehingga menimpa warna sebelumnya. Controller juga sempat mati sendiri karena lama tidak dipakai; hasil probe saat itu tidak dipakai. Variasi flag `0xF7` dan `0x07` tidak perlu dipakai, `0x03` cukup.
