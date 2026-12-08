@@ -83,6 +83,7 @@ dependencies = [
  "ds4-hid",
  "ds4-map",
  "ds4-proto",
+ "hidhide-client",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -959,6 +960,10 @@ dependencies = [
 [[package]]
 name = "hidhide-client"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "icu_collections"

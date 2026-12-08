@@ -19,6 +19,7 @@ use ds4_proto::{Battery, OutputState, Rgb, Transport};
 use vpad::{Backend, VpadError};
 
 use crate::config::{Config, Lightbar};
+use crate::hide::{HideState, Hider};
 use crate::io::ReportIo;
 use crate::session::{self, Controls, SessionConfig, SessionError, SessionReport};
 use crate::statusfile::{HEARTBEAT, StatusFile, unix_now};
@@ -42,6 +43,9 @@ pub struct OpenedDevice {
     pub transport: Transport,
     /// Product name for the menu and tooltip.
     pub name: String,
+    /// Device instance ID for `HidHide`, when Windows could tell. Identifies
+    /// the user's hardware: never log it.
+    pub instance_id: Option<String>,
 }
 
 /// Where controllers come from. [`HidSource`] is the real one; tests use fakes.
@@ -115,6 +119,7 @@ impl DeviceSource for HidSource {
             io: Box::new(dev),
             transport,
             name: display_name(entry.vid, entry.pid, entry.product.as_deref()),
+            instance_id: instance_id(&entry),
         }))
     }
 }
@@ -131,6 +136,18 @@ fn display_name(vid: u16, pid: u16, product: Option<&str>) -> String {
         (SONY_VID, 0x0BA0) => "DS4 (wireless adapter)".to_owned(),
         _ => product.map_or_else(|| "DualShock 4".to_owned(), str::to_owned),
     }
+}
+
+#[cfg(windows)]
+fn instance_id(entry: &ds4_hid::DeviceEntry) -> Option<String> {
+    hidhide_client::instance_id_from_interface(&entry.interface_path())
+        .inspect_err(|err| tracing::debug!("no device instance ID for HidHide: {err}"))
+        .ok()
+}
+
+#[cfg(not(windows))]
+fn instance_id(_entry: &ds4_hid::DeviceEntry) -> Option<String> {
+    None
 }
 
 /// What the UI shows about the connected controller.
@@ -174,6 +191,8 @@ pub struct Status {
     pub controller: Option<ControllerStatus>,
     /// The reason nothing works, if any.
     pub problem: Option<Problem>,
+    /// Whether the physical controller is hidden from other programs.
+    pub hide: HideState,
 }
 
 /// One-off things worth a notification.
@@ -182,6 +201,9 @@ pub enum Notice {
     /// The backend driver is missing or broken (FR-14, US-6). Sent once per
     /// change of problem, not on every retry.
     BackendUnavailable(Problem),
+    /// Hiding cannot work: `HidHide` is missing or switched off. Sent once per
+    /// run for each of the two.
+    Hide(HideState),
 }
 
 /// Messages from the manager to the UI.
@@ -199,7 +221,7 @@ pub enum Command {
     /// A new config (profile switch, lightbar, reload). Applied to the running
     /// session at once; backend and device allow-list changes apply at the next connect.
     SetConfig(Box<Config>),
-    /// Stop the session and end the manager thread.
+    /// Stop the session, unhide the controller, and end the manager thread.
     Shutdown,
 }
 
@@ -238,6 +260,8 @@ pub struct ManagerParams {
     pub timing: Timing,
     /// Where to publish `status.toml` for the settings window (`None`: nowhere).
     pub status_file: Option<PathBuf>,
+    /// Hides the physical controller with `HidHide` (`None`: never hide).
+    pub hider: Option<Hider>,
 }
 
 /// Creates the event channel the UI reads from.
@@ -305,6 +329,8 @@ struct Active {
     handle: SessionHandle,
     /// What the lightbar was last set for, to avoid recomputing for nothing.
     led_key: Option<(Lightbar, Option<u8>)>,
+    /// For hiding it with `HidHide`.
+    instance_id: Option<String>,
 }
 
 struct Worker {
@@ -324,6 +350,10 @@ struct Worker {
     init: Option<SourceFactory>,
     status_file: Option<PathBuf>,
     last_status_write: Option<Instant>,
+    hider: Option<Hider>,
+    last_hide_retry: Option<Instant>,
+    /// Hide notices already shown this run.
+    hide_noticed: Vec<HideState>,
 }
 
 impl Worker {
@@ -344,6 +374,9 @@ impl Worker {
             init: Some(params.source),
             status_file: params.status_file,
             last_status_write: None,
+            hider: params.hider,
+            last_hide_retry: None,
+            hide_noticed: Vec::new(),
         }
     }
 
@@ -362,6 +395,12 @@ impl Worker {
         if self.source.is_some() {
             self.check_backend();
         }
+        if let Some(hider) = self.hider.as_mut() {
+            hider.recover();
+            if self.config.general.hide_physical {
+                hider.enable();
+            }
+        }
         self.publish();
 
         loop {
@@ -373,6 +412,9 @@ impl Worker {
             self.tick();
         }
         self.stop_session();
+        if let Some(hider) = self.hider.as_mut() {
+            let _ = hider.unhide_all();
+        }
         if let Some(path) = &self.status_file {
             let _ = std::fs::remove_file(path);
         }
@@ -381,6 +423,15 @@ impl Worker {
     fn tick(&mut self) {
         if self.active.as_ref().is_some_and(|a| a.handle.is_finished()) {
             self.finish_session();
+        }
+        if self
+            .last_hide_retry
+            .is_none_or(|t| t.elapsed() >= self.timing.scan_interval)
+        {
+            self.last_hide_retry = Some(Instant::now());
+            if let Some(hider) = self.hider.as_mut() {
+                hider.retry();
+            }
         }
         if self.active.is_some() {
             self.refresh_lightbar();
@@ -397,6 +448,8 @@ impl Worker {
 
     fn apply_config(&mut self, mut config: Config) {
         config.sanitize();
+        let hide_was = self.config.general.hide_physical;
+        let hide_now = config.general.hide_physical;
         if let Some(source) = self.source.as_mut() {
             source.set_allowed(&allowed(&config));
         }
@@ -407,8 +460,29 @@ impl Worker {
                 .set_profile(self.config.active_profile().to_profile());
             active.led_key = None;
         }
+        if hide_was != hide_now {
+            self.apply_hide(hide_now);
+        }
         self.refresh_lightbar();
         self.publish();
+    }
+
+    /// Switches hiding on (hide the connected controller) or off (unhide everything).
+    fn apply_hide(&mut self, on: bool) {
+        let id = self.active.as_ref().and_then(|a| a.instance_id.clone());
+        let Some(hider) = self.hider.as_mut() else {
+            return;
+        };
+        if on {
+            hider.enable();
+            if let Some(id) = id {
+                hider.hide(&id);
+            }
+        } else {
+            let _ = hider.unhide_all();
+            // A new decision by the user: show the notices again if they apply.
+            self.hide_noticed.clear();
+        }
     }
 
     /// Probes the backend driver; sets or clears the problem and notifies once.
@@ -466,6 +540,7 @@ impl Worker {
             mut io,
             transport,
             name,
+            instance_id,
         } = device;
         let mailbox = FeedbackMailbox::new();
         let mut pad = match self.backend.connect_pad(mailbox.clone()) {
@@ -510,12 +585,18 @@ impl Worker {
         match spawned {
             Ok(handle) => {
                 tracing::info!("controller connected: {name} ({transport:?})");
+                if self.config.general.hide_physical
+                    && let (Some(hider), Some(id)) = (self.hider.as_mut(), instance_id.as_deref())
+                {
+                    hider.hide(id);
+                }
                 self.active = Some(Active {
                     name,
                     transport,
                     controls,
                     handle,
                     led_key: None,
+                    instance_id,
                 });
             }
             Err(err) => tracing::error!("cannot start the session thread: {err}"),
@@ -571,11 +652,21 @@ impl Worker {
                 degraded: a.controls.degraded(),
             }),
             problem: self.problem.clone(),
+            hide: self
+                .hider
+                .as_ref()
+                .map_or(HideState::Disabled, |h| h.state().clone()),
         }
     }
 
     fn publish(&mut self) {
         let status = self.status();
+        if matches!(status.hide, HideState::NotInstalled | HideState::TurnedOff)
+            && !self.hide_noticed.contains(&status.hide)
+            && self.send(UiEvent::Notice(Notice::Hide(status.hide.clone())))
+        {
+            self.hide_noticed.push(status.hide.clone());
+        }
         let changed = self.sent.as_ref() != Some(&status);
         if changed && self.send(UiEvent::Status(status.clone())) {
             self.sent = Some(status.clone());

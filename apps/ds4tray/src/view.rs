@@ -122,6 +122,7 @@ mod tests {
                 degraded: false,
             }),
             problem: None,
+            hide: app_core::hide::HideState::Disabled,
         }
     }
 

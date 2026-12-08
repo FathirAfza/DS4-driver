@@ -6,11 +6,12 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+use app_core::hide::HideState;
 use app_core::{
     Command as ManagerCommand, Config, ControllerManager, Notice, Problem, Status, UiEvent,
 };
 use crossbeam_channel::Receiver;
-use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
@@ -48,6 +49,8 @@ pub struct Startup {
 }
 
 struct Ids {
+    hide: MenuId,
+    restore: MenuId,
     settings: MenuId,
     open_config: MenuId,
     reload_config: MenuId,
@@ -58,6 +61,7 @@ struct Ids {
 struct Tray {
     icon: TrayIcon,
     label: MenuItem,
+    hide: CheckMenuItem,
     ids: Ids,
     shown: Option<view::IconKind>,
 }
@@ -129,6 +133,13 @@ fn install_menu_handler(proxy: EventLoopProxy<UserEvent>) {
 impl App {
     fn build_tray(&self) -> anyhow::Result<Tray> {
         let label = MenuItem::new(view::menu_label(&self.status), false, None);
+        let hide = CheckMenuItem::new(
+            "Hide original DS4 (HidHide)",
+            true,
+            self.config.general.hide_physical,
+            None,
+        );
+        let restore = MenuItem::new("Restore DS4", true, None);
         let settings = MenuItem::new("Settings…", true, None);
         let open_config = MenuItem::new("Open config", true, None);
         let reload_config = MenuItem::new("Reload config", true, None);
@@ -137,6 +148,9 @@ impl App {
         let menu = Menu::new();
         menu.append_items(&[
             &label,
+            &PredefinedMenuItem::separator(),
+            &hide,
+            &restore,
             &PredefinedMenuItem::separator(),
             &settings,
             &open_config,
@@ -151,16 +165,20 @@ impl App {
             .with_icon(make_icon(kind)?)
             .with_tooltip(view::tooltip(&self.status))
             .build()?;
+        let ids = Ids {
+            hide: hide.id().clone(),
+            restore: restore.id().clone(),
+            settings: settings.id().clone(),
+            open_config: open_config.id().clone(),
+            reload_config: reload_config.id().clone(),
+            open_logs: open_logs.id().clone(),
+            quit: quit.id().clone(),
+        };
         Ok(Tray {
             icon,
             label,
-            ids: Ids {
-                settings: settings.id().clone(),
-                open_config: open_config.id().clone(),
-                reload_config: reload_config.id().clone(),
-                open_logs: open_logs.id().clone(),
-                quit: quit.id().clone(),
-            },
+            hide,
+            ids,
             shown: Some(kind),
         })
     }
@@ -187,6 +205,7 @@ impl App {
             tracing::warn!("cannot change the tooltip: {err}");
         }
         tray.label.set_text(view::menu_label(&self.status));
+        tray.hide.set_checked(self.config.general.hide_physical);
     }
 
     fn drain_events(&mut self) {
@@ -194,6 +213,7 @@ impl App {
             match event {
                 UiEvent::Status(status) => self.status = status,
                 UiEvent::Notice(Notice::BackendUnavailable(problem)) => notify_problem(&problem),
+                UiEvent::Notice(Notice::Hide(state)) => notify_hide(&state),
             }
         }
         self.refresh_tray();
@@ -205,6 +225,10 @@ impl App {
         };
         if *id == tray.ids.quit {
             event_loop.exit();
+        } else if *id == tray.ids.hide {
+            self.set_hide(!self.config.general.hide_physical);
+        } else if *id == tray.ids.restore {
+            self.set_hide(false);
         } else if *id == tray.ids.settings {
             open_settings();
         } else if *id == tray.ids.open_config {
@@ -233,6 +257,21 @@ impl App {
             tracing::warn!("cannot create the config file: {err}");
         }
         open_with("notepad", path);
+    }
+
+    /// Switches hiding on or off, saves it, and tells the manager. Off makes
+    /// every device DS4Tray hid visible again ("Restore DS4" does the same).
+    fn set_hide(&mut self, on: bool) {
+        self.config.general.hide_physical = on;
+        if let Some(path) = &self.config_path
+            && let Err(err) = self.config.save(path)
+        {
+            tracing::warn!("cannot save the config: {err}");
+        }
+        if let Some(manager) = &self.manager {
+            manager.send(ManagerCommand::SetConfig(Box::new(self.config.clone())));
+        }
+        self.refresh_tray();
     }
 
     fn reload_config(&mut self) {
@@ -318,6 +357,20 @@ fn notify_problem(problem: &Problem) {
             ),
         ),
         other => notify::toast("DS4Tray: problem", &view::problem_text(other)),
+    }
+}
+
+fn notify_hide(state: &HideState) {
+    match state {
+        HideState::NotInstalled => notify::toast(
+            "DS4Tray: HidHide is not installed",
+            "Games may see the DS4 and the virtual Xbox controller at the same time. Install HidHide v1.5.230, or untick Hide original DS4 in the tray menu.",
+        ),
+        HideState::TurnedOff => notify::toast(
+            "DS4Tray: HidHide is switched off",
+            "The DS4 stays visible to games. Turn on device hiding in HidHide Configuration Client; DS4Tray does not change that setting.",
+        ),
+        _ => {}
     }
 }
 

@@ -11,6 +11,7 @@ crossbeam-channel.workspace = true
 ds4-hid.workspace = true
 ds4-map.workspace = true
 ds4-proto.workspace = true
+hidhide-client.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true

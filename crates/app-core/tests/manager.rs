@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use app_core::hide::{HidHideApi, HidHideError, HideState, Hider};
 use app_core::statusfile::StatusFile;
 use app_core::{
     Command, Config, ControllerManager, DeviceSource, IoError, Lightbar, ManagerParams, Notice,
@@ -19,6 +20,7 @@ use ds4_proto::{OutputState, Rgb, Transport};
 use vpad::{Backend, NullBackend, NullLog, VirtualPad, VpadError};
 
 const WAIT: Duration = Duration::from_secs(10);
+const FAKE_ID: &str = r"HID\VID_054C&PID_09CC\FAKE";
 
 fn load(name: &str) -> Vec<Vec<u8>> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -133,6 +135,7 @@ impl DeviceSource for FakeSource {
             }),
             transport: Transport::Bluetooth,
             name: "Fake DS4".to_owned(),
+            instance_id: Some(FAKE_ID.to_owned()),
         }))
     }
 }
@@ -180,6 +183,15 @@ fn rig_with_status(
     config: Config,
     status_file: Option<std::path::PathBuf>,
 ) -> Rig {
+    rig_full(driver_missing, config, status_file, None)
+}
+
+fn rig_full(
+    driver_missing: bool,
+    config: Config,
+    status_file: Option<std::path::PathBuf>,
+    hider: Option<Hider>,
+) -> Rig {
     let world = World::default();
     let backend = NullBackend::new();
     let log = backend.log();
@@ -200,6 +212,7 @@ fn rig_with_status(
             scan_interval: Duration::from_millis(20),
         },
         status_file,
+        hider,
     })
     .unwrap_or_else(|e| panic!("cannot start the manager: {e}"));
     Rig {
@@ -362,4 +375,69 @@ fn the_status_file_follows_the_controller_and_goes_away_at_shutdown() {
     r.manager.shutdown();
     assert!(!path.exists(), "the file must go with the tray");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A `HidHide` with session support whose hidden list the test can read.
+#[derive(Clone, Default)]
+struct FakeHidHide(Arc<Mutex<Vec<String>>>);
+
+impl FakeHidHide {
+    fn hidden(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl HidHideApi for FakeHidHide {
+    fn active(&mut self) -> Result<bool, HidHideError> {
+        Ok(true)
+    }
+    fn whitelist_add(&mut self, _image: &str) -> Result<(), HidHideError> {
+        Ok(())
+    }
+    fn session_add(&mut self, ids: &[String]) -> Result<(), HidHideError> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend_from_slice(ids);
+        Ok(())
+    }
+    fn session_clear(&mut self) -> Result<(), HidHideError> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        Ok(())
+    }
+    fn blacklist_add(&mut self, _ids: &[String]) -> Result<(), HidHideError> {
+        Ok(())
+    }
+    fn blacklist_remove(&mut self, _ids: &[String]) -> Result<(), HidHideError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_controller_is_hidden_while_connected_and_unhidden_on_toggle_and_exit() {
+    let fake = FakeHidHide::default();
+    let hider = Hider::new(Box::new(fake.clone()), None, Some("image".to_owned()));
+    let mut r = rig_full(false, Config::default(), None, Some(hider));
+    r.world.plug_in();
+    r.wait_status("hidden", |s| {
+        s.controller.is_some() && s.hide == HideState::Hidden
+    });
+    assert_eq!(fake.hidden(), [FAKE_ID]);
+
+    let mut off = Config::default();
+    off.general.hide_physical = false;
+    r.manager.send(Command::SetConfig(Box::new(off)));
+    r.wait_status("hiding off", |s| s.hide == HideState::Disabled);
+    assert_eq!(fake.hidden(), Vec::<String>::new());
+
+    r.manager.send(Command::SetConfig(Box::default()));
+    r.wait_status("hidden again", |s| s.hide == HideState::Hidden);
+    r.manager.shutdown();
+    assert_eq!(fake.hidden(), Vec::<String>::new(), "exit unhides");
 }

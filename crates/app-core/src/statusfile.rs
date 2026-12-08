@@ -132,6 +132,7 @@ mod tests {
                 degraded: false,
             }),
             problem: None,
+            hide: crate::hide::HideState::Disabled,
         }
     }
 
@@ -168,6 +169,7 @@ mod tests {
         let s = Status {
             controller: None,
             problem: Some(Problem::DriverMissing),
+            hide: crate::hide::HideState::Disabled,
         };
         let file = StatusFile::from_status(&s, 0);
         assert_eq!(file.problem.as_deref(), Some("ViGEmBus is not installed"));

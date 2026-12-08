@@ -36,7 +36,15 @@ tauri-winrt-notification = "0.8"
 # ds4tray-settings only (ADR-0003): immediate-mode UI in its own process. No default fonts: they
 # bring OFL-1.1 and Ubuntu-font-1.0; the window loads Segoe UI from the system instead.
 eframe = { version = "0.33", default-features = false, features = ["glow"] }
-windows-sys = { version = "0.61", default-features = false, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", default-features = false, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_System_IO",
+    "Win32_Storage_FileSystem",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
 ds4-proto = { path = "crates/ds4-proto" }
@@ -44,6 +52,7 @@ ds4-map = { path = "crates/ds4-map" }
 ds4-hid = { path = "crates/ds4-hid" }
 vpad = { path = "crates/vpad" }
 app-core = { path = "crates/app-core" }
+hidhide-client = { path = "crates/hidhide-client" }
 
 [workspace.lints.rust]
 # Only the Windows glue crates (vpad, hidhide-client, app-core) may opt in to unsafe.

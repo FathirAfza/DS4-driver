@@ -68,6 +68,14 @@ pub struct DeviceEntry {
 }
 
 impl DeviceEntry {
+    /// The OS device interface path (`\\?\hid#vid_054c&pid_09cc#...`), needed to
+    /// look up the device instance ID for `HidHide`. It identifies the user's
+    /// hardware: never log it or store it in fixtures.
+    #[must_use]
+    pub fn interface_path(&self) -> String {
+        self.path.to_string_lossy().into_owned()
+    }
+
     pub(crate) fn from_info(info: &DeviceInfo, is_ds4: bool) -> Self {
         Self {
             vid: info.vendor_id(),

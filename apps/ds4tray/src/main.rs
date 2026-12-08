@@ -9,6 +9,7 @@ mod view;
 
 use anyhow::Context;
 use app_core::config::{config_path, log_dir};
+use app_core::hide::{self, Hider};
 use app_core::win32::SingleInstance;
 use app_core::{Config, ControllerManager, DeviceSource, HidSource, ManagerParams, Timing};
 use vpad::{Backend, NullBackend, ViGEmBackend};
@@ -19,7 +20,8 @@ const INSTANCE_MUTEX: &str = r"Local\DS4Tray-single-instance";
 fn main() -> anyhow::Result<()> {
     // Keep the guard alive: dropping it at exit flushes the log.
     let _log_guard = log_dir().and_then(|dir| logging::init(&dir));
-    std::panic::set_hook(Box::new(|info| tracing::error!("panic: {info}")));
+    let journal = hide::journal_path();
+    install_panic_hook(journal.clone());
 
     let _instance = match SingleInstance::acquire(INSTANCE_MUTEX) {
         Ok(Some(guard)) => guard,
@@ -69,6 +71,11 @@ fn main() -> anyhow::Result<()> {
         wake,
         timing: Timing::default(),
         status_file: app_core::statusfile::status_path(),
+        hider: Some(Hider::new(
+            Box::new(hide::Driver),
+            journal,
+            hide::own_image_path(),
+        )),
     })
     .context("cannot start the controller manager")?;
 
@@ -83,6 +90,25 @@ fn main() -> anyhow::Result<()> {
             config_warning,
         },
     )
+}
+
+/// Logs the panic, then makes the DS4 visible again if DS4Tray had put it on
+/// HidHide's persistent blacklist (ADR-0005). Session entries need nothing:
+/// the driver drops them when the process ends. If the panicking thread holds
+/// HidHide's control device this fails, and the next start recovers instead.
+fn install_panic_hook(journal: Option<std::path::PathBuf>) {
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("panic: {info}");
+        if let Some(path) = &journal {
+            match hide::restore_from_journal(&mut hide::Driver, path) {
+                Ok(0) => {}
+                Ok(n) => tracing::info!("panic: made {n} hidden device(s) visible again"),
+                Err(err) => {
+                    tracing::error!("panic: could not unhide the DS4 ({err}); the next start will");
+                }
+            }
+        }
+    }));
 }
 
 fn make_backend(name: &str) -> Box<dyn Backend> {

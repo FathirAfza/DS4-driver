@@ -5,6 +5,7 @@
 //! controller manager arrive in later milestones.
 
 pub mod config;
+pub mod hide;
 pub mod io;
 pub mod manager;
 pub mod metrics;
