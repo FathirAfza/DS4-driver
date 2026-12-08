@@ -61,7 +61,7 @@ ds4tray/
   1. `read_timeout(buf, 100 ms)` → `ds4_proto::parse_input`
   2. `ds4_map::map(&input, &profile)` → `pad.update(&xstate)`
   3. Ambil perintah dari channel (rumble dari game, ganti profil, lightbar). Kalau `OutputState` berubah → `build_output` → tulis ke device. Rate-limit maksimal 1 report per 5 ms.
-- **Mode latensi rendah (USB dan BT): USULAN, belum berlaku sampai ADR-0002 disetujui (M4b).** Risiko yang dituju: langkah 3 di atas menulis ke device di thread yang sama dengan loop baca, jadi satu penulisan BT yang lambat bisa menahan input berikutnya (hipotesis, belum diukur). Arah usulan: (a) thread penulis output terpisah dengan mailbox berisi `OutputState` terbaru, sehingga loop baca tidak pernah menunggu penulisan; (b) lightbar mode Auto hanya menulis saat level baterai berubah; (c) prioritas thread tinggi dan resolusi timer 1 ms (Win32, `unsafe` dengan `// SAFETY:`); (d) bit poll-rate BT hanya jika terverifikasi (PRD D7). Flag `latency.low_latency_bluetooth` dan `low_latency_usb` di config mengaktifkan jalur ini per jenis koneksi; ADR memutuskan apakah dua jalur dipertahankan. Sampai ADR disetujui, desain session thread di atas tetap yang berlaku.
+- **Mode latensi rendah: ditunda (ADR-0002, disetujui 8 Des 2026).** Hipotesis "tulis output menahan baca" diukur di M4b dan tidak terbukti: tulisan dimulai tepat setelah satu report dibaca dan selesai (BT ≤ 1 ms, USB ≤ 2,3 ms) sebelum report berikutnya (USB ≥ 7,4 ms, BT rata-rata ±5 ms), jadi desain session thread di atas tetap yang berlaku. Thread penulis terpisah, prioritas thread/timer 1 ms, dan bit interval BT tidak diimplementasi; lightbar yang hanya menulis saat berubah sudah dipenuhi `OutputSync`. Ditinjau ulang bila `write_output` p99 > 4 ms atau jeda setelah tulis memburuk (pagar regresi: `OutputTiming`, `ds4ctl run --scenario stress`, Tes 14).
 - **Notifikasi backend:** `vigem-client` menjalankan thread notifikasinya sendiri → kirim `Feedback` ke channel session.
 - **Channel:** `crossbeam-channel`. Status ke UI pakai `try_send` (boleh dibuang kalau penuh); perintah ke session pakai channel terpisah yang tidak boleh kehilangan data.
 - **Shutdown** (menu Keluar atau sesi berakhir): stop rumble → kembalikan lightbar ke default → cabut controller virtual → uncloak HidHide → join thread → exit. Panic hook memanggil jalur uncloak yang sama.
@@ -165,10 +165,6 @@ active_profile = "default"
 low_battery_percent = 20
 disconnect_grace_secs = 0
 
-[latency]                    # mode latensi rendah (PRD FR-18); rancangan di ADR-0002 (M4b)
-low_latency_bluetooth = true
-low_latency_usb = true
-
 # Controller clone dengan VID/PID lain (cek lewat `ds4ctl list --all`):
 # [[devices.allow]]
 # vid = 0x1234
@@ -190,7 +186,7 @@ touchpad_click = "back"
 
 Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukkan siapa yang membuktikan milestone selesai.
 
-**Catatan 8 Des 2026 (disetujui Afza):** (1) jendela pengaturan kecil masuk v0.1 (PRD FR-17), bukan v0.2; (2) mode latensi rendah untuk USB dan BT (PRD FR-18) punya milestone sendiri, M4b; (3) siluet ikon tray diterima, desain visual dikerjakan di figcraft (lihat prasyarat desain di M5). Belum ada milestone yang dikerjakan; semua checklist di bawah masih kosong.
+**Catatan 8 Des 2026 (disetujui Afza):** (1) jendela pengaturan kecil masuk v0.1 (PRD FR-17), bukan v0.2; (2) mode latensi rendah untuk USB dan BT (PRD FR-18) punya milestone sendiri, M4b; (3) siluet ikon tray diterima, desain visual dikerjakan di figcraft (lihat prasyarat desain di M5). Update 8 Des 2026: M4b memutuskan mode latensi rendah ditunda (ADR-0002), jadi kartu dan flag latensi tidak ada di v0.1.
 
 ### M0 — Fondasi repo · S · dites oleh: agent
 - [x] Workspace Cargo + crate kosong sesuai §2 (edition 2024)
@@ -243,13 +239,13 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 
 ### M4b — Mode latensi rendah · M · dites oleh: agent + Afza
 > Prasyarat: M3 (BT jalan) dan M4 (pipeline + metrik). Satu sesi sendiri, jangan digabung dengan M5.
-- [ ] Baseline: Afza menjalankan skenario latency M4 (idle, rumble terus-menerus, lightbar berubah) di USB dan BT; hasil dicatat di `docs/HARDWARE_TEST.md`
-- [ ] Riset bit poll-rate BT (PRD D7): baca sumber yang boleh dibaca (SDL, dokumentasi hid-playstation; DS4Windows hanya untuk memahami perilaku, jangan disalin). Kalau tidak terkonfirmasi, minta capture dari Afza. Petunjuk dari SDL (zlib, 8 Des 2026): output BT `hw_control = 0xC0 | interval`, jadi 6 bit bawah byte 1 kemungkinan interval report; belum terverifikasi. Tidak dipakai sebelum terverifikasi dan diberi test
-- [ ] Tulis `docs/adr/0002-mode-latensi-rendah.md` (konteks → keputusan → konsekuensi), minta OK Afza **sebelum** mengubah session thread
-- [ ] Implementasi sesuai ADR: penulis output terpisah + mailbox state terbaru, lightbar Auto hanya menulis saat level berubah, prioritas thread + timer 1 ms (`unsafe` Win32 dengan `// SAFETY:`), flag `latency.low_latency_bluetooth` / `low_latency_usb` dibaca dari config (default aktif)
-- [ ] Ukur ulang skenario yang sama dan bandingkan dengan baseline
+- [x] Baseline: Afza menjalankan skenario latency M4 (idle, rumble terus-menerus, lightbar berubah) di USB dan BT; hasil dicatat di `docs/HARDWARE_TEST.md` (Tes 13 dan 14; durasi tulis USB baru untuk `lightbar`, `stress` USB belum dijalankan)
+- [x] Riset bit poll-rate BT (PRD D7): baca sumber yang boleh dibaca (SDL, dokumentasi hid-playstation; DS4Windows hanya untuk memahami perilaku, jangan disalin). Kalau tidak terkonfirmasi, minta capture dari Afza. Petunjuk dari SDL (zlib, 8 Des 2026): output BT `hw_control = 0xC0 | interval`, jadi 6 bit bawah byte 1 kemungkinan interval report; belum terverifikasi. Tidak dipakai sebelum terverifikasi dan diberi test
+- [x] Tulis `docs/adr/0002-mode-latensi-rendah.md` (konteks → keputusan → konsekuensi), minta OK Afza **sebelum** mengubah session thread (disetujui 8 Des 2026)
+- [x] (tidak berlaku: ADR-0002 memutuskan tidak mengubah session thread) Implementasi sesuai ADR: penulis output terpisah + mailbox state terbaru, lightbar Auto hanya menulis saat level berubah, prioritas thread + timer 1 ms (`unsafe` Win32 dengan `// SAFETY:`), flag `latency.low_latency_bluetooth` / `low_latency_usb` dibaca dari config (default aktif)
+- [x] (tidak berlaku: tidak ada perubahan untuk diukur ulang) Ukur ulang skenario yang sama dan bandingkan dengan baseline
 - **Selesai kalau:** p99 < 2 ms (PRD §7) juga saat rumble + lightbar aktif di USB dan BT, dengan bukti di HARDWARE_TEST. Kalau baseline sudah lulus dan mode rendah tidak memperbaiki apa-apa, ADR mencatat itu dan mode ditunda atau dibuat no-op. Jangan klaim perbaikan tanpa angka.
-- Status 8 Des 2026 (langkah 1 selesai, menunggu hardware): kode ukur sudah ada. `ds4-proto` bisa mengirim `hw_control = 0xC0 | interval` (nilai 0/1/2/4 dari SDL, default 0 sehingga output tidak berubah, 4 test baru, belum dipakai session); `app-core` mencatat durasi tulis output dan jeda antar report (dipisah biasa vs setelah tulis); `ds4ctl run --scenario stress` dan `ds4ctl rate --interval N`. Catatan metodologi: `OutputSync` hanya menulis saat nilai berubah, jadi rumble konstan hanya 1 tulisan; `stress` yang menguji kasus terburuk (≤200 tulisan/detik). Durasi tulis = tambahan delay yang bisa dialami report berikutnya; jeda setelah tulis yang memendek menandakan report menumpuk. Langkah berikut: Afza menjalankan `HARDWARE_TEST` Tes 14 (baseline) dan Tes 15 (interval BT), lalu ADR-0002 ditulis dari angkanya dan menunggu OK sebelum session thread diubah. Flag `low_latency_*` masuk `SessionConfig` dan `ds4ctl` dulu; config file baru ada di M5. Hasil Bluetooth sudah ada (HARDWARE_TEST Tes 14 dan 15, 8 Des 2026): `write_output` p50 ±0,2 ms, p99 ≤ 1 ms, max 0,97 ms; jeda antar report setelah tulis tidak lebih buruk dari jeda biasa, dan lonjakan jeda ±28 ms muncul juga saat idle (link BT, bukan tulisan kita); latency read→submit tetap p99 ≤ 90 µs bahkan di `stress`; interval BT 1/2/4 tidak mengubah laju report (median delta timestamp sama, interval 1 sedikit lebih buruk). **USB belum diukur**, dan di USB `write` sinkron bisa menunggu frame USB, jadi hipotesis itu baru bisa diputuskan setelah Tes 14 USB. Belum ada item M4b yang dicentang.
+- Status 8 Des 2026: **selesai dengan keputusan "ditunda"** (ADR-0002, disetujui Afza). Bukti (HARDWARE_TEST Tes 14 dan 15): BT `write_output` p50 ±0,2 ms, p99 ≤ 1 ms; USB p50 ±1,95 ms, p99 ±2,24 ms, max 2,28 ms; jeda setelah tulis sama dengan jeda biasa; lonjakan jeda BT ±28 ms juga muncul saat `idle` (link BT, di luar kendali app); latency read→submit p99 ≤ 90 µs di semua skenario; interval BT 1/2/4 tidak mengubah laju (interval 1 sedikit lebih buruk), jadi tidak dipakai. Kode yang tersisa: `OutputState::bt_interval` (default 0, byte-identik), `OutputTiming`, `ds4ctl rate`, `--scenario stress` sebagai alat ukur dan pagar regresi. **Batas bukti:** satu controller, build debug, run 18 sampai 35 detik, dan skenario `stress` USB belum dijalankan (konfirmasi tertunda, jalankan di M8 bersama Tes 14 pada clone). Flag `low_latency_*` dan kartu jendela pengaturan tidak dibuat.
 
 ### M5 — Tray app + jendela pengaturan · L · dites oleh: agent + Afza
 - [ ] Prasyarat desain: Afza mereview mock menu dan jendela pengaturan di figcraft (siluet ikon sudah diterima 8 Des 2026; file desain disimpan Afza di luar repo)
@@ -263,9 +259,9 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [ ] Single instance (named mutex)
 - [ ] Cek backend saat start → notifikasi kalau ViGEmBus tidak ada
 - [ ] ADR-0003 teknologi jendela pengaturan (PRD D3): kandidat egui / Slint / lainnya; syarat lisensi `cargo-deny`, ukur RAM dan waktu buka. Minta OK Afza **sebelum** menambah dependency GUI
-- [ ] Jendela pengaturan (PRD FR-17): kerangka, header info controller, kartu Mode latensi rendah (dua toggle → config → session, memakai flag dari M4b). Kartu Lightbar menyusul di M7. Dibuat saat dibuka, dibebaskan saat ditutup, satu instance
+- [ ] Jendela pengaturan (PRD FR-17): kerangka, header info controller, tanpa kartu latensi (ADR-0002). Kartu Lightbar menyusul di M7. Dibuat saat dibuka, dibebaskan saat ditutup, satu instance
 - [ ] Ukur RAM dan startup dengan jendela tertutup (target PRD §7) dan catat RAM saat jendela terbuka
-- **Selesai kalau:** jalan dari tray tanpa jendela konsol; Keluar = controller virtual dicabut dan lightbar kembali default; jendela pengaturan terbuka dari menu dan toggle latensi tersimpan ke config.
+- **Selesai kalau:** jalan dari tray tanpa jendela konsol; Keluar = controller virtual dicabut dan lightbar kembali default; jendela pengaturan terbuka dari menu dan menampilkan info controller (kartu Lightbar menyusul di M7).
 
 ### M6 — HidHide · M · dites oleh: agent + Afza
 - [ ] `hidhide-client`: deteksi, whitelist exe sendiri, cloak/uncloak berdasarkan device instance ID
@@ -330,7 +326,7 @@ Alat tes manual: `joy.cpl` (Game Controllers bawaan Windows), gamepad tester di 
 | Menulis output via BT bermasalah di Windows | Rumble/lightbar BT tidak jalan | Coba `write` hidapi dulu, fallback `HidD_SetOutputReport` (crate `windows`); log error |
 | Steam Input ikut membaca DS4 | Dobel / berebut lightbar | Dokumentasi setting Steam; kalau proses Steam terdeteksi, beri tips di tooltip |
 | Penulisan output (terutama BT) menahan loop baca input | Lag input bertambah saat rumble atau lightbar aktif (hipotesis, belum diukur) | M4b: ukur baseline per skenario, ADR-0002 (penulis output terpisah, coalescing), ukur ulang |
-| Mode latensi rendah tidak memperbaiki apa-apa | Fitur yang menjanjikan lebih dari yang terbukti | Klaim hanya berdasarkan angka M4b; kalau tidak ada perbaikan, mode ditunda atau no-op dan dicatat di ADR |
+| Mode latensi rendah tidak memperbaiki apa-apa | Fitur yang menjanjikan lebih dari yang terbukti | Terjadi di M4b: tidak ada perbaikan yang terbukti, mode ditunda dan dicatat di ADR-0002 |
 | Bit poll-rate BT tidak terdokumentasi di RESEARCH §6 | Interval laporan BT tidak bisa disetel | Riset dari sumber yang boleh dibaca + capture dari Afza; tidak dipakai sebelum terverifikasi (PRD D7) |
 | Jendela pengaturan membengkakkan RAM atau startup | Melanggar target PRD §7 | Dibuat saat dibuka, dibebaskan saat ditutup; ADR-0003 memilih teknologi dengan mengukur RAM |
 | Agent menebak layout byte | Bug halus yang susah dilacak | Cheat sheet RESEARCH §6, fixture asli, aturan di AGENTS.md |

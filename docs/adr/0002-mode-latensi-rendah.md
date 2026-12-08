@@ -1,7 +1,7 @@
 # ADR-0002: Mode latensi rendah ditunda (no-op) untuk v0.1
 
-- Status: **diusulkan**, menunggu OK Afza (8 Des 2026)
-- Mengubah, kalau disetujui: PRD FR-18 dan D8, PLAN §3 (paragraf mode latensi rendah) dan M5 (kartu jendela pengaturan)
+- Status: **diterima** (8 Des 2026, disetujui Afza)
+- Mengubah: PRD FR-18 dan D8, PLAN §3 (paragraf mode latensi rendah) dan M5 (kartu jendela pengaturan)
 - Bahan: `docs/HARDWARE_TEST.md` Tes 13, 14, 15; `docs/RESEARCH.md` §6 (`hw_control`)
 
 ## Konteks
