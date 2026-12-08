@@ -281,6 +281,7 @@ Lakukan di USB dan di Bluetooth. Controller yang dipakai Afza belum pernah dites
 | Tanggal | USB/BT | Hasil | Catatan |
 |---|---|---|---|
 | 8 Des 2026 | USB | Lulus (laporan Afza) | Controller "Xbox 360" muncul di `joy.cpl`. Afza melaporkan "semua benar": tombol, D-pad termasuk diagonal, stick (arah Y), trigger, dan Ctrl+C. Baris `stopped: ...` tidak ditempel. **Bluetooth belum dites di Tes 11.** |
+| 8 Des 2026 | Bluetooth | `joy.cpl` lulus (laporan Afza) | Controller Xbox virtual terbaca dan bereaksi di `joy.cpl`. Detail per tombol tidak dirinci; Ctrl+C di BT tidak dilaporkan terpisah. |
 
 ## Tes 12. Rumble dari game (M4)
 
@@ -291,6 +292,7 @@ Harapan: DS4 bergetar saat game meminta, berhenti saat game berhenti. Motor besa
 | Tanggal | USB/BT | Game / tester | Hasil | Catatan |
 |---|---|---|---|---|
 | 8 Des 2026 | USB | hardwaretester.com/gamepad (tester browser) | Lulus (laporan Afza) | Rumble jalan dan berhenti normal, tidak nyangkut. Motor besar vs kecil, kekuatan rendah vs penuh, dan Bluetooth **belum dilaporkan**. |
+| 8 Des 2026 | Bluetooth | hardwaretester.com/gamepad | **Belum terbukti** | Tester browser tidak mendeteksi controller saat DS4 dipakai lewat Bluetooth (pesan error belum dicatat, penyebab belum diketahui; controller virtual sendiri terlihat di `joy.cpl`). Rumble lewat jalur game → ViGEm → DS4 baru terbukti di USB. |
 
 ## Tes 13. Baseline latency (M4, bahan M4b)
 
