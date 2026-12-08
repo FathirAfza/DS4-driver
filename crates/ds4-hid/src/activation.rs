@@ -52,6 +52,8 @@ pub struct Activation {
     pub rejected: u32,
     /// A read error that cut the wait short.
     pub read_error: Option<String>,
+    /// Activation rounds used (a round is retried when full mode was not reached).
+    pub rounds: u32,
 }
 
 impl Activation {
@@ -64,6 +66,7 @@ impl Activation {
             first_report: None,
             rejected: 0,
             read_error: None,
+            rounds: 1,
         }
     }
 
@@ -102,6 +105,9 @@ impl Activation {
             output,
             mode,
         ];
+        if self.rounds > 1 {
+            lines.push(format!("activation took {} rounds", self.rounds));
+        }
         if let Some(e) = &self.read_error {
             lines.push(format!("read error while waiting: {e}"));
         }
@@ -125,6 +131,7 @@ mod tests {
             first_report: Some((0x11, 78)),
             rejected: 0,
             read_error: None,
+            rounds: 1,
         }
     }
 

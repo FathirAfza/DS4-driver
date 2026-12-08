@@ -237,3 +237,17 @@ Catatan: pada tes pertama (urutan merah, hijau, biru, rumble) lightbar terlihat 
 
 Satu report awal per capture kadang gagal CRC (4 dari 6 capture, paling banyak satu). Test mengizinkannya hanya di 20 report pertama.
 Reconnect 20x (Tes 9) **belum dijalankan**, jadi M3 belum dicentang.
+
+### Tes 9 (reconnect 20x), 8 Des 2026
+
+DS4 v2 `054c:09cc`, Bluetooth, dijalankan Afza: `ds4ctl watch --cycles 20`.
+
+| Hasil | Nilai |
+|---|---|
+| Sesi tersambung | 20 dari 20, 0 percobaan gagal |
+| Mode | 19 penuh, 1 minimal (#14) |
+| Waktu report pertama | rata-rata 301 ms, paling lambat 3.006 ms (#14, minimal) |
+| Putus | 11 kali error `1167` (device not connected), 9 kali tidak ada report 5 detik |
+| Report ditolak | 0 di semua sesi |
+
+Sesi #14: pembacaan feature `0x02` dan `0x05` gagal dengan `os error 170` (resource in use), sehingga controller tidak masuk mode penuh dan tetap kirim report minimal. Sesi #2 juga kena error yang sama di `0x02`, tapi `0x05` berhasil dan mode tetap penuh. Jadi satu pembacaan feature yang sukses sudah cukup (dua data, belum bukti kuat). Perbaikan: coba ulang saat sibuk, ulangi aktivasi sekali. Belum teruji pada kasus sibuk yang asli.

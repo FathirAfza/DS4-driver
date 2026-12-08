@@ -5,6 +5,7 @@ use ds4_proto::consts::{
     USB_CALIBRATION_LEN, USB_INPUT_ID, USB_INPUT_LEN,
 };
 use std::cell::Cell;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use ds4_proto::{
@@ -77,6 +78,14 @@ const ACTIVATION_WAIT: Duration = Duration::from_secs(3);
 /// Buffer size SDL uses for feature reads; Windows may insist on a size at
 /// least as large as the biggest feature report of the collection.
 const FEATURE_BUF_LEN: usize = 64;
+/// Windows `ERROR_BUSY`: "The requested resource is in use". Seen on hardware
+/// while a controller was reconnecting (2 of 20 sessions).
+const OS_ERROR_BUSY: i32 = 170;
+/// Tries per feature read when Windows says the device is busy.
+const FEATURE_BUSY_TRIES: u32 = 5;
+const FEATURE_BUSY_PAUSE: Duration = Duration::from_millis(100);
+/// Activation rounds before giving up on full report mode.
+const ACTIVATION_ROUNDS: u32 = 2;
 
 /// A feature report as read from the device.
 struct RawFeature {
@@ -209,6 +218,19 @@ impl Ds4Device {
             return Err(Error::NotBluetooth);
         }
         let mut act = Activation::empty();
+        for round in 1..=ACTIVATION_ROUNDS {
+            act = self.activation_round(*initial);
+            act.rounds = round;
+            if act.mode == Some(LinkMode::Full) {
+                break;
+            }
+        }
+        Ok(act)
+    }
+
+    /// One pass of the activation recipe.
+    fn activation_round(&mut self, initial: OutputState) -> Activation {
+        let mut act = Activation::empty();
         act.feature_0x02 = self
             .read_feature(USB_CALIBRATION_ID, &[FEATURE_BUF_LEN, USB_CALIBRATION_LEN])
             .map(|r| r.summary());
@@ -216,7 +238,7 @@ impl Ds4Device {
             .read_feature(BT_CALIBRATION_ID, &[FEATURE_BUF_LEN, BT_CALIBRATION_LEN])
             .map(|r| r.summary());
         act.output = self
-            .send_output(initial)
+            .send_output(&initial)
             .map(|()| self.output_method.get())
             .map_err(|e| e.to_string());
 
@@ -239,24 +261,33 @@ impl Ds4Device {
                 }
             }
         }
-        Ok(act)
+        act
     }
 
     /// Reads a feature report, trying each buffer length in turn until one works.
+    /// A "device busy" error is retried a few times before moving on.
     fn read_feature(&self, id: u8, lens: &[usize]) -> Result<RawFeature, String> {
         let mut errors = Vec::new();
         for &len in lens {
-            let mut data = [0u8; FEATURE_BUF_LEN];
-            data[0] = id;
-            match self.dev.get_feature_report(&mut data[..len]) {
-                Ok(bytes) => {
-                    return Ok(RawFeature {
-                        buffer_len: len,
-                        bytes,
-                        data,
-                    });
+            for attempt in 1..=FEATURE_BUSY_TRIES {
+                let mut data = [0u8; FEATURE_BUF_LEN];
+                data[0] = id;
+                match self.dev.get_feature_report(&mut data[..len]) {
+                    Ok(bytes) => {
+                        return Ok(RawFeature {
+                            buffer_len: len,
+                            bytes,
+                            data,
+                        });
+                    }
+                    Err(e) if is_busy(&e) && attempt < FEATURE_BUSY_TRIES => {
+                        thread::sleep(FEATURE_BUSY_PAUSE);
+                    }
+                    Err(e) => {
+                        errors.push(format!("buffer {len}: {e}"));
+                        break;
+                    }
                 }
-                Err(e) => errors.push(format!("buffer {len}: {e}")),
             }
         }
         Err(errors.join("; "))
@@ -270,6 +301,11 @@ impl RawFeature {
             bytes: self.bytes,
         }
     }
+}
+
+/// True for the Windows "resource in use" error, which usually passes in moments.
+fn is_busy(err: &hidapi::HidError) -> bool {
+    matches!(err, hidapi::HidError::IoError { error } if error.raw_os_error() == Some(OS_ERROR_BUSY))
 }
 
 /// Whether a `write` of `expected` bytes went through. hidapi on Windows pads
@@ -296,6 +332,18 @@ pub fn transport_from_report(report: &[u8]) -> Option<Transport> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_busy_error_is_retried() {
+        let busy = hidapi::HidError::IoError {
+            error: std::io::Error::from_raw_os_error(170),
+        };
+        let invalid = hidapi::HidError::IoError {
+            error: std::io::Error::from_raw_os_error(87),
+        };
+        assert!(is_busy(&busy));
+        assert!(!is_busy(&invalid));
+    }
 
     #[test]
     fn padded_writes_count_as_complete() {

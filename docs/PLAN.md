@@ -223,14 +223,13 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - Status 8 Des 2026: fase A selesai (kode `ds4-hid` + `ds4ctl list/dump/led/rumble/calib`, test lulus tanpa hardware, `HARDWARE_TEST.md` siap). `ds4ctl list` di PC Afza sudah melihat `054c:09cc` (USB, DS4 v2). Atas permintaan Afza (tidak di tempat), agent menjalankan bagian yang tidak butuh tangan: `list`, `dump` (diam, 300 report, 0 ditolak), `calib`, `led` dan `rumble` (perintah sukses), serta capture `usb_idle` dan `usb_calibration` yang sudah jadi test regresi (`crates/ds4-proto/tests/fixtures.rs`). **Masih menunggu Afza:** capture `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch`, serta konfirmasi lightbar dan rumble secara fisik. Item M2 lain belum dicentang sampai itu selesai. `dump --raw` punya `--out` karena `>` di PowerShell 5.1 menulis UTF-16.
 
 ### M3 — Bluetooth · M · dites oleh: agent + Afza
-- [ ] Aktivasi mode `0x11`: baca feature kalibrasi, lalu kirim output `0x11`; log mode yang didapat
-- [ ] Validasi CRC input; hitung report rusak
-- [ ] Mode degradasi (FR-03) untuk report minimal
-- [ ] Reconnect setelah controller dimatikan/dinyalakan
-- [ ] Afza merekam `fixtures/bt_*.hex`
+- [x] Aktivasi mode `0x11`: baca feature kalibrasi, lalu kirim output `0x11`; log mode yang didapat
+- [x] Validasi CRC input; hitung report rusak
+- [x] Mode degradasi (FR-03) untuk report minimal
+- [x] Reconnect setelah controller dimatikan/dinyalakan
+- [x] Afza merekam `fixtures/bt_*.hex`
 - **Selesai kalau:** semua fitur M2 jalan juga lewat BT; 20× reconnect lancar.
-- Status 8 Des 2026: fase A selesai (kode + test tanpa hardware + langkah tes di `HARDWARE_TEST.md`, bagian Bluetooth). Ada: `Ds4Device::activate_bluetooth` (feature `0x02` dan `0x05`, output `0x11`, tunggu report penuh, tiap langkah dicatat), fallback kirim output via `HidD_SetOutputReport`, penghitung report (`ReportCounters`: full/minimal/bad_crc/missing_flag), peringatan mode degradasi, dan `ds4ctl watch --cycles N`. Update hasil run Bluetooth (agent, 8 Des 2026): aktivasi, CRC seed `0xA1` dan `0xA3`, kirim output `0x11`, dan kalibrasi terbukti di hardware; fixture `bt_idle` dan `bt_calibration` + test regresi sudah ada. Lightbar, rumble BT dan semua fixture `bt_*` sudah dikonfirmasi dan jadi test regresi. Tinggal satu: reconnect 20x (`ds4ctl watch --cycles 20`). **Belum dicentang apa pun**: seluruhnya menunggu tes Bluetooth Afza (fase B) dan fixture `bt_*.hex` (fase C). Regresi USB lulus.
-
+- Status 8 Des 2026: **selesai**, semua poin tercentang berdasarkan hasil hardware (DS4 v2 `054c:09cc`, Bluetooth). Aktivasi, CRC input `0xA1` dan feature `0xA3`, output `0x11` via `write`, lightbar, rumble, kalibrasi, dan fixture `bt_*` terbukti dan jadi test regresi. Reconnect 20x: 20 sesi tersambung, 0 gagal, 19 mode penuh. Satu sesi (#14) jatuh ke mode minimal karena pembacaan feature kena `os error 170` (resource in use); mode degradasi terbukti di hardware (2.183 report minimal terparse, 0 ditolak). Perbaikannya: coba ulang pembacaan feature saat sibuk, dan ulangi aktivasi sekali bila belum penuh. **Perbaikan itu belum teruji di kasus sibuk asli** (jarang, 2 dari 20 sesi); sanity BT normal lulus. Catatan: satu report awal kadang gagal CRC (4 dari 6 capture) dan dibuang; `HidD_SetOutputReport` ditolak Windows untuk report 78 B (fallback tidak berguna); `hw_control` tetap `0xC0` sampai M4b.
 ### M4 — `ds4-map` + `vpad` + pipeline headless · M · dites oleh: agent + Afza
 - [ ] `ds4-map`: mapping default §5, konversi axis, deadzone radial, remap, rumble scale
 - [ ] Trait `Backend` / `VirtualPad` + `NullBackend` (merekam state untuk test)
