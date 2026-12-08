@@ -195,10 +195,10 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 ### M0 — Fondasi repo · S · dites oleh: agent
 - [x] Workspace Cargo + crate kosong sesuai §2 (edition 2024)
 - [x] `rust-toolchain.toml` (stable), `rustfmt.toml`, `[workspace.lints]` (clippy pedantic secukupnya)
-- [ ] `deny.toml`: izinkan MIT, Apache-2.0, BSD-2/3-Clause, Zlib, ISC, Unicode-3.0; tolak GPL/LGPL/AGPL
-- [ ] CI GitHub Actions (§9)
-- [ ] `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.md`, README singkat
-- [ ] `docs/adr/0001-backend-vigem-dulu.md` (ringkas dari RESEARCH §2)
+- [x] `deny.toml`: izinkan MIT, Apache-2.0, BSD-2/3-Clause, Zlib, ISC, Unicode-3.0; tolak GPL/LGPL/AGPL
+- [ ] CI GitHub Actions (§9) — `.github/workflows/ci.yml` sudah ditulis, belum pernah dijalankan di GitHub (belum ada remote)
+- [x] `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.md`, README singkat
+- [x] `docs/adr/0001-backend-vigem-dulu.md` (ringkas dari RESEARCH §2)
 - **Selesai kalau:** CI hijau di commit pertama.
 
 ### M1 — `ds4-proto` · M · dites oleh: agent
