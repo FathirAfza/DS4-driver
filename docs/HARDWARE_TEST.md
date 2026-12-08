@@ -455,10 +455,13 @@ Jalankan `.\target\release\ds4tray.exe` (build terbaru), HidHide Configuration C
 5. **Sibuk.** Buka HidHide Configuration Client, lalu colok DS4: log `cannot hide the controller: HidHide is in use ...`. Tutup client: dalam ±2 detik DS4 tersembunyi.
 6. **Saklar global mati.** Di HidHide Configuration Client matikan "Enable device hiding", tutup client, jalankan DS4Tray: toast `HidHide is switched off`, DS4Tray tidak menyalakannya.
 7. **Tanpa admin.** Semua langkah di atas berjalan dari PowerShell biasa (bukan "Run as administrator").
-8. **Daftar lain utuh.** Kalau ada entri lain di tab Devices/Applications HidHide sebelum tes, entri itu masih ada setelah tes.
+8. **Daftar lain utuh.** Kalau ada entri lain di tab Devices/Applications HidHide sebelum tes, entri itu masih ada setelah tes. Kalau DS4 sudah dicentang manual sebelum tes, centangnya harus tetap ada setelah Exit (DS4Tray hanya menghapus entri yang ia tambahkan sendiri).
+
+Kalau log terus mengulang `cannot hide the controller: HidHide request failed ...`, deteksi cadangan (session → permanen) tidak mengenali jawaban driver: kirim baris log itu ke agent.
 
 | Tanggal | Langkah | Hasil | Catatan |
 |---|---|---|---|
 | 8 Des 2026 | tanpa HidHide | lulus (agent) | HidHide belum terpasang: toast `HidHide is not installed` tampil sekali saat start (screenshot), log tidak berulang, controller BT tetap tersambung dan dipetakan. Menu menampilkan "Hide original DS4 (HidHide)" (tercentang) dan "Restore DS4". |
+| 8 Des 2026 | instance ID | lulus (agent) | `cargo test -p app-core --test instance_id -- --ignored` dengan DS4 v2 lewat Bluetooth: ID dari path HID cocok dengan salah satu device HIDClass di `Get-PnpDevice`, diawali `HID\` dan memuat `054C`. ID tidak dicetak. |
 | | 1 sampai 8 | | |
 

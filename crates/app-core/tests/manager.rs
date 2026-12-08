@@ -411,6 +411,9 @@ impl HidHideApi for FakeHidHide {
             .clear();
         Ok(())
     }
+    fn blacklist(&mut self) -> Result<Vec<String>, HidHideError> {
+        Ok(Vec::new())
+    }
     fn blacklist_add(&mut self, _ids: &[String]) -> Result<(), HidHideError> {
         Ok(())
     }

@@ -59,6 +59,12 @@ pub trait HidHideApi: Send {
     ///
     /// As [`HidHideApi::session_add`].
     fn session_clear(&mut self) -> Result<(), HidHideError>;
+    /// The persistent blacklist as it is now.
+    ///
+    /// # Errors
+    ///
+    /// As [`HidHideApi::active`].
+    fn blacklist(&mut self) -> Result<Vec<String>, HidHideError>;
     /// Adds `ids` to the persistent blacklist; keeps other entries.
     ///
     /// # Errors
@@ -99,6 +105,10 @@ impl HidHideApi for Driver {
 
     fn session_clear(&mut self) -> Result<(), HidHideError> {
         hidhide_client::Control::open()?.clear_session()
+    }
+
+    fn blacklist(&mut self) -> Result<Vec<String>, HidHideError> {
+        hidhide_client::Control::open()?.blacklist()
     }
 
     fn blacklist_add(&mut self, ids: &[String]) -> Result<(), HidHideError> {
@@ -210,8 +220,11 @@ pub struct Hider {
     mode: Option<Mode>,
     /// IDs waiting to be hidden (retried while `HidHide` is busy or off).
     pending: Vec<String>,
-    /// IDs hidden through the persistent blacklist in this run.
+    /// IDs this run put on the persistent blacklist (only those: entries the
+    /// user had already made are never removed by DS4Tray).
     persistent: Vec<String>,
+    /// IDs this run put on the session blacklist (the driver does not de-duplicate).
+    session_ids: Vec<String>,
     session_used: bool,
     state: HideState,
 }
@@ -230,6 +243,7 @@ impl Hider {
             mode: None,
             pending: Vec::new(),
             persistent: Vec::new(),
+            session_ids: Vec::new(),
             session_used: false,
             state: HideState::Disabled,
         }
@@ -320,10 +334,21 @@ impl Hider {
         }
         let ids = self.pending.clone();
         if self.mode != Some(Mode::Persistent) {
-            match self.api.session_add(&ids) {
+            let new: Vec<String> = ids
+                .iter()
+                .filter(|id| !self.session_ids.contains(id))
+                .cloned()
+                .collect();
+            let added = if new.is_empty() {
+                Ok(())
+            } else {
+                self.api.session_add(&new)
+            };
+            match added {
                 Ok(()) => {
                     self.mode = Some(Mode::Session);
                     self.session_used = true;
+                    self.session_ids.extend(new);
                     self.pending.clear();
                     return self.set(HideState::Hidden);
                 }
@@ -340,6 +365,20 @@ impl Hider {
                 "no place to record hidden devices (LOCALAPPDATA is not set)".to_owned(),
             ));
         };
+        // IDs already on the list belong to the user (or another program):
+        // they are hidden already, and DS4Tray must never remove them later.
+        let present = match self.api.blacklist() {
+            Ok(list) => list,
+            Err(err) => return self.set(HideState::Failed(err.to_string())),
+        };
+        let ids: Vec<String> = ids
+            .into_iter()
+            .filter(|id| !present.iter().any(|p| p.eq_ignore_ascii_case(id)))
+            .collect();
+        if ids.is_empty() {
+            self.pending.clear();
+            return self.set(HideState::Hidden);
+        }
         let mut recorded = read_journal(&journal);
         for id in &ids {
             if !recorded.contains(id) {
@@ -376,7 +415,10 @@ impl Hider {
         let mut problem = None;
         if self.session_used {
             match self.api.session_clear() {
-                Ok(()) | Err(HidHideError::NotInstalled) => self.session_used = false,
+                Ok(()) | Err(HidHideError::NotInstalled) => {
+                    self.session_used = false;
+                    self.session_ids.clear();
+                }
                 // The driver also drops session entries when the process ends.
                 Err(err) => problem = Some(err.to_string()),
             }
@@ -502,6 +544,11 @@ mod tests {
             Ok(())
         }
 
+        fn blacklist(&mut self) -> Result<Vec<String>, HidHideError> {
+            self.gate()?;
+            Ok(self.with(|w| w.blacklist.clone()))
+        }
+
         fn blacklist_add(&mut self, ids: &[String]) -> Result<(), HidHideError> {
             self.gate()?;
             self.with(|w| {
@@ -579,6 +626,35 @@ mod tests {
         fake.with(|w| assert_eq!(w.blacklist, ["someone-else"], "only our entry goes"));
         assert!(!path.exists());
         let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn an_entry_the_user_made_is_never_removed() {
+        // Common after DS4Windows: the DS4 is already ticked in HidHide.
+        let fake = Fake::new(World {
+            blacklist: vec!["someone-else".to_owned(), PAD.to_owned()],
+            ..installed(false)
+        });
+        let path = journal("user-entry");
+        let mut h = hider(&fake, &path);
+        h.hide(PAD);
+        assert_eq!(h.state(), &HideState::Hidden);
+        assert!(!path.exists(), "nothing of ours to record");
+        h.unhide_all().unwrap();
+        fake.with(|w| assert_eq!(w.blacklist, ["someone-else", PAD]));
+        let mut next = hider(&fake, &path);
+        next.recover();
+        fake.with(|w| assert_eq!(w.blacklist, ["someone-else", PAD]));
+    }
+
+    #[test]
+    fn reconnecting_does_not_stack_session_entries() {
+        let fake = Fake::new(installed(true));
+        let path = journal("reconnect");
+        let mut h = hider(&fake, &path);
+        h.hide(PAD);
+        h.hide(PAD);
+        fake.with(|w| assert_eq!(w.session, [PAD]));
     }
 
     #[test]
