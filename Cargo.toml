@@ -16,6 +16,11 @@ publish = false
 crc32fast = "1.5"
 thiserror = "2"
 proptest = { version = "1.12", default-features = false, features = ["std"] }
+hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+anyhow = "1"
+ds4-proto = { path = "crates/ds4-proto" }
+ds4-hid = { path = "crates/ds4-hid" }
 
 [workspace.lints.rust]
 # Only the Windows glue crates (vpad, hidhide-client, app-core) may opt in to unsafe.

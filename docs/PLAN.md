@@ -216,10 +216,11 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [ ] Enumerasi DS4 (VID/PID FR-01 + allowlist config)
 - [ ] Buka device, loop `read_timeout`, deteksi USB vs BT (`bus_type()` kalau tersedia, fallback ID/ukuran report)
 - [ ] `ds4ctl list [--all]` · `dump [--raw] [--count N]` · `led <#RRGGBB>` · `rumble <weak> <strong> <ms>`
-- [ ] `docs/HARDWARE_TEST.md`: langkah tes untuk Afza (+ kolom hasil)
+- [x] `docs/HARDWARE_TEST.md`: langkah tes untuk Afza (+ kolom hasil)
 - [ ] Afza merekam `fixtures/usb_*.hex` (diam, semua tombol satu per satu, stick diputar, L2/R2 penuh) → jadi test regresi
 - [ ] Catat model controller Afza (v1/v2, original/clone) di HARDWARE_TEST
 - **Selesai kalau:** hasil dump USB cocok dengan tombol yang ditekan; lightbar dan rumble jalan.
+- Status 8 Des 2026: fase A selesai (kode `ds4-hid` + `ds4ctl list/dump/led/rumble/calib`, test lulus tanpa hardware, `HARDWARE_TEST.md` siap). `ds4ctl list` di PC Afza sudah melihat `054c:09cc` (USB, DS4 v2). Item lain **sengaja belum dicentang**: menunggu Afza menjalankan HARDWARE_TEST (fase B), lalu fixture jadi test regresi (fase C). `dump --raw` punya `--out` karena `>` di PowerShell 5.1 menulis UTF-16.
 
 ### M3 — Bluetooth · M · dites oleh: agent + Afza
 - [ ] Aktivasi mode `0x11`: baca feature kalibrasi, lalu kirim output `0x11`; log mode yang didapat

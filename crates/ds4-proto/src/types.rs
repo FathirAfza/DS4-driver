@@ -246,6 +246,25 @@ pub struct Rgb {
     pub b: u8,
 }
 
+impl Rgb {
+    /// Parses `RRGGBB` or `#RRGGBB` (hex digits in either case).
+    /// Returns `None` for any other input.
+    #[must_use]
+    pub fn from_hex(text: &str) -> Option<Self> {
+        let digits = text.strip_prefix('#').unwrap_or(text);
+        // Reject non-hex characters up front: `from_str_radix` would accept a leading `+`.
+        if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        let channel = |at: usize| u8::from_str_radix(&digits[at..at + 2], 16).ok();
+        Some(Self {
+            r: channel(0)?,
+            g: channel(2)?,
+            b: channel(4)?,
+        })
+    }
+}
+
 /// Everything we can ask a DS4 to do through an output report.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct OutputState {
@@ -264,6 +283,39 @@ pub struct OutputState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rgb_from_hex() {
+        assert_eq!(
+            Rgb::from_hex("#FF8000"),
+            Some(Rgb {
+                r: 255,
+                g: 128,
+                b: 0
+            })
+        );
+        assert_eq!(
+            Rgb::from_hex("00ff7f"),
+            Some(Rgb {
+                r: 0,
+                g: 255,
+                b: 127
+            })
+        );
+        assert_eq!(
+            Rgb::from_hex("#aBcDeF"),
+            Some(Rgb {
+                r: 0xAB,
+                g: 0xCD,
+                b: 0xEF
+            })
+        );
+        for bad in [
+            "", "#", "#FFF", "FF80000", "#GG0000", "+FFFFF", "#FF 000", "##FF0000", "ÿÿÿ",
+        ] {
+            assert_eq!(Rgb::from_hex(bad), None, "{bad:?}");
+        }
+    }
 
     #[test]
     fn dpad_hat_values() {
