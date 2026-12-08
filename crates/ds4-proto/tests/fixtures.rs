@@ -79,3 +79,63 @@ fn usb_calibration_capture_has_the_documented_shape() {
     assert_eq!(parsed.as_bytes(), &report[..]);
     assert_eq!(report.len(), 37);
 }
+
+#[test]
+fn bt_idle_capture_is_valid_and_looks_idle() {
+    let reports = load("bt_idle.hex");
+    assert_eq!(reports.len(), 200);
+    // Windows pads Bluetooth reports; the captures are cut at 128 bytes.
+    assert!(reports.iter().all(|r| r.len() == 128 && r[0] == 0x11));
+
+    let mut states = Vec::new();
+    let mut rejected = Vec::new();
+    for (i, report) in reports.iter().enumerate() {
+        match parse_input(report, Transport::Bluetooth) {
+            Ok(Parsed::Full(state)) => states.push(state),
+            Ok(other) => panic!("report {i}: expected a full report, got {other:?}"),
+            Err(err) => rejected.push((i, err)),
+        }
+    }
+
+    // The CRC seed 0xA1 is right: nearly every real report passes. A report can
+    // fail right after activation (seen at indices 1 and 6 in separate captures,
+    // about 0.2% overall); those are dropped, never mis-parsed.
+    assert!(rejected.len() <= 3, "too many rejected: {rejected:?}");
+    assert!(
+        rejected
+            .iter()
+            .all(|(i, e)| *i < 20 && matches!(e, ds4_proto::ParseError::BadCrc { .. })),
+        "unexpected rejections: {rejected:?}"
+    );
+
+    for s in &states {
+        for stick in [s.basic.lx, s.basic.ly, s.basic.rx, s.basic.ry] {
+            assert!((118..=138).contains(&stick), "stick at rest read {stick}");
+        }
+        assert_eq!(s.basic.buttons, Buttons::default());
+        assert_eq!(s.basic.dpad, Dpad::Neutral);
+        assert_eq!((s.basic.l2, s.basic.r2), (0, 0));
+        assert!(!s.battery.cable, "captured on battery, no cable");
+        assert!(s.touch.iter().all(|p| !p.active), "nobody touched the pad");
+    }
+    let timestamps: std::collections::BTreeSet<u16> = states.iter().map(|s| s.timestamp).collect();
+    assert!(timestamps.len() > 1, "sensor timestamp never moved");
+}
+
+#[test]
+fn bt_calibration_capture_has_a_valid_feature_crc() {
+    let text = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/bt_calibration.hex"),
+    )
+    .unwrap_or_else(|e| panic!("fixtures/bt_calibration.hex: {e}"));
+    let report = decode_line(&text);
+    assert_eq!(report.len(), 41);
+    assert_eq!(report[0], 0x05);
+    let parsed =
+        ds4_proto::parse_calibration(&report, Transport::Bluetooth).expect("valid calibration");
+    assert_eq!(parsed.as_bytes(), &report[..]);
+
+    // Feature seed 0xA3 over the report without its last four bytes (RESEARCH §6).
+    let stored = u32::from_le_bytes([report[37], report[38], report[39], report[40]]);
+    assert_eq!(ds4_proto::crc32_with_seed(0xA3, &report[..37]), stored);
+}

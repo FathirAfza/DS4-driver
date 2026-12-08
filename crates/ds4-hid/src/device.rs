@@ -155,7 +155,7 @@ impl Ds4Device {
             return Ok(self.dev.send_output_report(data)?);
         }
         let first = match self.dev.write(data) {
-            Ok(sent) if sent == data.len() => Ok(()),
+            Ok(sent) if write_complete(sent, data.len()) => Ok(()),
             Ok(sent) => Err(Error::ShortWrite {
                 sent,
                 expected: data.len(),
@@ -272,6 +272,14 @@ impl RawFeature {
     }
 }
 
+/// Whether a `write` of `expected` bytes went through. hidapi on Windows pads
+/// a short report up to the collection's output report length and returns that
+/// padded count (547 for a 78-byte Bluetooth report, seen on hardware), so
+/// only fewer bytes than we sent is a short write.
+fn write_complete(sent: usize, expected: usize) -> bool {
+    sent >= expected
+}
+
 /// Guesses the connection type from an input report, for when the OS does not
 /// report the bus: `0x11` is Bluetooth, a full `0x01` is USB, a short `0x01`
 /// is the Bluetooth minimal report (PLAN M2).
@@ -288,6 +296,14 @@ pub fn transport_from_report(report: &[u8]) -> Option<Transport> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padded_writes_count_as_complete() {
+        assert!(write_complete(78, 78));
+        assert!(write_complete(547, 78), "Windows pads to the report length");
+        assert!(!write_complete(77, 78));
+        assert!(!write_complete(0, 78));
+    }
 
     #[test]
     fn transport_guess_from_reports() {

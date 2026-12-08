@@ -198,3 +198,19 @@ Harapan: ringkasan akhir `sessions: 20 (full 20, minimal 0), failed attempts: 0`
 | Tanggal | Controller | Sesi (full/minimal) | Gagal | Waktu report pertama (rata-rata/terlambat) | Catatan |
 |---|---|---|---|---|---|
 | | | | | | |
+
+## Hasil run agent, Bluetooth, 8 Des 2026
+
+Controller: DS4 v2 `054c:09cc`, REL `0000` di Bluetooth (REL `0100` di USB), product "Wireless Controller", baterai sekitar 95%. Dijalankan agent atas permintaan Afza, controller sudah terpasang lewat Bluetooth.
+
+| Tes | Hasil | Catatan |
+|---|---|---|
+| 6. Aktivasi + dump | Lulus | `feature 0x02` ok (37 B), `feature 0x05` ok (41 B), buffer 64 diterima Windows. Report masuk `0x11`, dibaca 128 B karena buffer kita 128 (Windows mem-pad). 4 run x 300 report: 1.198 diterima, 2 `bad_crc`. |
+| CRC input seed `0xA1` | Terbukti | 99,8% report asli lolos. Yang gagal ada di awal stream (indeks 1 dan 6), CRC tersimpannya sama dengan CRC report tetangga, jadi seed benar dan itu glitch sesaat setelah aktivasi. Report dibuang, tidak salah parse. |
+| CRC feature seed `0xA3` | Terbukti | Report kalibrasi BT (41 B, ID `0x05`) lolos. |
+| 7. Output `0x11` | Lulus (kirim) | `write` mengembalikan 547, bukan 78: hidapi mem-pad ke panjang report BT. Cek `ShortWrite` lama salah, sudah diperbaiki. Metode: `write`, fallback tidak terpakai. Lightbar dan rumble **belum dikonfirmasi mata/tangan**. |
+| 7. Kalibrasi | Lulus | Satu baris hex 82 karakter diawali `05`. |
+| 8. Fixture | Sebagian | `bt_idle.hex` dan `bt_calibration.hex` masuk repo dengan test regresi. `bt_buttons`, `bt_sticks`, `bt_triggers`, `bt_touch` butuh tangan Afza. |
+| 9. Reconnect 20x | Belum | Butuh Afza mematikan dan menyalakan controller. |
+
+Catatan: controller yang sudah masuk mode penuh tetap penuh sampai putus, jadi run kedua dan seterusnya langsung menerima `0x11` (run pertama sempat menerima `0x01` dulu).
