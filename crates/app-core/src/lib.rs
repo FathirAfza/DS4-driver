@@ -6,10 +6,15 @@
 
 pub mod config;
 pub mod io;
+pub mod manager;
 pub mod metrics;
 pub mod session;
 
 pub use config::{Config, ConfigError, Lightbar, Loaded, ProfileConfig};
 pub use io::{IoError, ReportIo};
+pub use manager::{
+    Command, ControllerManager, ControllerStatus, DeviceSource, HidSource, ManagerParams, Notice,
+    OpenedDevice, Problem, SourceFactory, Status, Timing, UiEvent, Waker, event_channel,
+};
 pub use metrics::{LatencySummary, LatencyWindow};
 pub use session::{Controls, Scenario, SessionConfig, SessionError, SessionReport, run};

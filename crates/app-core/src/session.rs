@@ -2,11 +2,12 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use ds4_hid::ReportCounters;
 use ds4_map::{FeedbackMailbox, Profile, map, rumble_to_output};
-use ds4_proto::{OutputState, Parsed, Rgb, Transport, parse_input};
+use ds4_proto::{Battery, OutputState, Parsed, Rgb, Transport, parse_input};
 use vpad::VirtualPad;
 
 use crate::io::{IoError, ReportIo};
@@ -84,11 +85,25 @@ impl Default for SessionConfig {
     }
 }
 
-/// Values other threads change while the session runs. Share it with an `Arc`.
+/// Bit of [`Controls::link`] set once a full report brought battery data.
+const LINK_BATTERY_KNOWN: u32 = 1 << 8;
+/// Bit of [`Controls::link`] set once a minimal (degraded) report was seen.
+const LINK_DEGRADED: u32 = 1 << 9;
+
+/// Values other threads change while the session runs, and the few values the
+/// session shares back. Share it with an `Arc`.
+///
+/// The profile lives behind a mutex, but the session only takes it when the
+/// version counter changed (a profile switch or config reload), so the hot path
+/// stays lock-free.
 #[derive(Debug)]
 pub struct Controls {
     stop: AtomicBool,
     led: AtomicU32,
+    profile: Mutex<Profile>,
+    profile_version: AtomicU32,
+    /// Battery nibble (bits 0..4), cable (bit 4), [`LINK_BATTERY_KNOWN`], [`LINK_DEGRADED`].
+    link: AtomicU32,
 }
 
 impl Controls {
@@ -98,6 +113,9 @@ impl Controls {
         Self {
             stop: AtomicBool::new(false),
             led: AtomicU32::new(pack_rgb(led)),
+            profile: Mutex::new(Profile::default()),
+            profile_version: AtomicU32::new(0),
+            link: AtomicU32::new(0),
         }
     }
 
@@ -122,6 +140,53 @@ impl Controls {
     pub fn led(&self) -> Rgb {
         let [b, g, r, _] = self.led.load(Ordering::Acquire).to_le_bytes();
         Rgb { r, g, b }
+    }
+
+    /// Replaces the mapping profile; the session picks it up at its next report.
+    pub fn set_profile(&self, profile: Profile) {
+        *self.profile.lock().unwrap_or_else(PoisonError::into_inner) = profile;
+        self.profile_version.fetch_add(1, Ordering::Release);
+    }
+
+    /// The current mapping profile.
+    #[must_use]
+    pub fn profile(&self) -> Profile {
+        *self.profile.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn profile_version(&self) -> u32 {
+        self.profile_version.load(Ordering::Acquire)
+    }
+
+    /// Battery and cable status from the last full report, `None` before one arrived.
+    #[must_use]
+    pub fn battery(&self) -> Option<Battery> {
+        let link = self.link.load(Ordering::Acquire);
+        (link & LINK_BATTERY_KNOWN != 0).then(|| Battery {
+            level: u8::try_from(link & 0x0F).unwrap_or(0),
+            cable: link & 0x10 != 0,
+        })
+    }
+
+    /// True once the controller sent a minimal report (no battery, no extras).
+    #[must_use]
+    pub fn degraded(&self) -> bool {
+        self.link.load(Ordering::Acquire) & LINK_DEGRADED != 0
+    }
+
+    fn publish_battery(&self, battery: Battery) {
+        let bits =
+            LINK_BATTERY_KNOWN | u32::from(battery.level & 0x0F) | (u32::from(battery.cable) << 4);
+        let current = self.link.load(Ordering::Relaxed);
+        // Skip the store when nothing changed: it would only bounce the cache line.
+        if current & !LINK_DEGRADED != bits {
+            self.link
+                .store((current & LINK_DEGRADED) | bits, Ordering::Release);
+        }
+    }
+
+    fn mark_degraded(&self) {
+        self.link.fetch_or(LINK_DEGRADED, Ordering::AcqRel);
     }
 }
 
@@ -250,10 +315,17 @@ pub fn run<IO: ReportIo>(
     let mut output = OutputSync::new(cfg.min_write_interval);
     let mut last_report_at = Instant::now();
     let mut pad_failures = 0u32;
+    let mut profile = cfg.profile;
+    let mut profile_version = controls.profile_version();
 
     let ended = loop {
         if controls.stop_requested() {
             break Ok(());
+        }
+        let version = controls.profile_version();
+        if version != profile_version {
+            profile = controls.profile();
+            profile_version = version;
         }
         let n = match io.read(&mut buf, cfg.read_timeout_ms) {
             Ok(n) => n,
@@ -274,10 +346,16 @@ pub fn run<IO: ReportIo>(
             report.counters.record(&parsed);
             if let Ok(parsed) = parsed {
                 let basic = match parsed {
-                    Parsed::Full(state) => state.basic,
-                    Parsed::Minimal(basic) => basic,
+                    Parsed::Full(state) => {
+                        controls.publish_battery(state.battery);
+                        state.basic
+                    }
+                    Parsed::Minimal(basic) => {
+                        controls.mark_degraded();
+                        basic
+                    }
                 };
-                let xstate = map(&basic, &cfg.profile);
+                let xstate = map(&basic, &profile);
                 match pad.update(&xstate) {
                     Ok(()) => {
                         pad_failures = 0;
@@ -304,7 +382,7 @@ pub fn run<IO: ReportIo>(
             }
         }
 
-        let motors = rumble_to_output(feedback.latest(), &cfg.profile);
+        let motors = rumble_to_output(feedback.latest(), &profile);
         let desired = OutputState {
             motor_large: motors.large,
             motor_small: motors.small,
@@ -413,6 +491,53 @@ mod tests {
                 b: 128
             }
         );
+    }
+
+    #[test]
+    fn battery_and_degraded_flags_share_one_word() {
+        let c = Controls::new(Rgb::default());
+        assert_eq!(c.battery(), None);
+        assert!(!c.degraded());
+        c.publish_battery(Battery {
+            level: 7,
+            cable: true,
+        });
+        assert_eq!(
+            c.battery(),
+            Some(Battery {
+                level: 7,
+                cable: true
+            })
+        );
+        c.mark_degraded();
+        c.publish_battery(Battery {
+            level: 3,
+            cable: false,
+        });
+        assert_eq!(
+            c.battery(),
+            Some(Battery {
+                level: 3,
+                cable: false
+            })
+        );
+        assert!(
+            c.degraded(),
+            "a battery update must not clear the degraded flag"
+        );
+    }
+
+    #[test]
+    fn profile_changes_bump_the_version() {
+        let c = Controls::new(Rgb::default());
+        let v0 = c.profile_version();
+        let p = Profile {
+            rumble_strength: 0.5,
+            ..Profile::default()
+        };
+        c.set_profile(p);
+        assert_ne!(c.profile_version(), v0);
+        assert_eq!(c.profile(), p);
     }
 
     #[test]

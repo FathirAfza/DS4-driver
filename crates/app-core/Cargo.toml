@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+crossbeam-channel.workspace = true
 ds4-hid.workspace = true
 ds4-map.workspace = true
 ds4-proto.workspace = true

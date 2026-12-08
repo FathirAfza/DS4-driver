@@ -46,6 +46,32 @@ pub enum Lightbar {
     Off,
 }
 
+/// Colour shown while the battery level is unknown (the controller's own idle blue).
+const UNKNOWN_BATTERY: Rgb = Rgb { r: 0, g: 0, b: 64 };
+
+impl Lightbar {
+    /// The colour to send to the controller. `battery_percent` only matters for
+    /// [`Lightbar::Battery`]: green above 50 %, yellow above 20 %, red below,
+    /// blue while unknown. Kept dim (about half brightness) on purpose.
+    #[must_use]
+    pub fn color(self, battery_percent: Option<u8>) -> Rgb {
+        match self {
+            Self::Off => Rgb::default(),
+            Self::Color(c) => c,
+            Self::Battery => match battery_percent {
+                None => UNKNOWN_BATTERY,
+                Some(p) if p > 50 => Rgb { r: 0, g: 128, b: 0 },
+                Some(p) if p > 20 => Rgb {
+                    r: 128,
+                    g: 96,
+                    b: 0,
+                },
+                Some(_) => Rgb { r: 160, g: 0, b: 0 },
+            },
+        }
+    }
+}
+
 impl fmt::Display for Lightbar {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -381,6 +407,22 @@ mod tests {
         ] {
             assert!(bad.parse::<Lightbar>().is_err(), "{bad:?} must be rejected");
         }
+    }
+
+    #[test]
+    fn lightbar_colour_follows_the_setting() {
+        let custom = Lightbar::Color(Rgb { r: 9, g: 8, b: 7 });
+        assert_eq!(custom.color(Some(5)), Rgb { r: 9, g: 8, b: 7 });
+        assert_eq!(Lightbar::Off.color(Some(100)), Rgb::default());
+        assert_eq!(Lightbar::Battery.color(None), UNKNOWN_BATTERY);
+        let green = Lightbar::Battery.color(Some(100));
+        let yellow = Lightbar::Battery.color(Some(50));
+        let red = Lightbar::Battery.color(Some(20));
+        assert!(green.g > 0 && green.r == 0);
+        assert!(yellow.r > 0 && yellow.g > 0);
+        assert!(red.r > 0 && red.g == 0);
+        assert_eq!(Lightbar::Battery.color(Some(51)), green);
+        assert_eq!(Lightbar::Battery.color(Some(21)), yellow);
     }
 
     #[test]

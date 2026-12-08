@@ -45,6 +45,17 @@ pub trait Backend: Send + Sync {
     /// Short name for logs and config (`"vigem"`, `"null"`).
     fn name(&self) -> &'static str;
 
+    /// Checks that the driver is reachable without creating a controller, so
+    /// the app can tell the user about a missing driver at start (FR-14).
+    ///
+    /// # Errors
+    ///
+    /// [`VpadError::BusNotFound`] when the driver is missing, otherwise
+    /// [`VpadError::Unavailable`].
+    fn probe(&self) -> Result<(), VpadError> {
+        Ok(())
+    }
+
     /// Creates a virtual controller. Rumble requested by games is posted to
     /// `feedback`; the session reads the newest value from it.
     ///

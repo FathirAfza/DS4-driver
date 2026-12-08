@@ -35,6 +35,10 @@ impl Backend for ViGEmBackend {
         "vigem"
     }
 
+    fn probe(&self) -> Result<(), VpadError> {
+        Client::connect().map(drop).map_err(to_vpad)
+    }
+
     fn connect_pad(&self, feedback: FeedbackMailbox) -> Result<Box<dyn VirtualPad>, VpadError> {
         let client = Client::connect().map_err(to_vpad)?;
         let mut target = Xbox360Wired::new(client, TargetId::XBOX360_WIRED);

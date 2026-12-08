@@ -33,6 +33,16 @@ pub trait ReportIo {
     fn write_output(&mut self, out: &OutputState) -> Result<(), IoError>;
 }
 
+impl ReportIo for Box<dyn ReportIo + Send> {
+    fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, IoError> {
+        (**self).read(buf, timeout_ms)
+    }
+
+    fn write_output(&mut self, out: &OutputState) -> Result<(), IoError> {
+        (**self).write_output(out)
+    }
+}
+
 impl ReportIo for Ds4Device {
     fn read(&mut self, buf: &mut [u8], timeout_ms: i32) -> Result<usize, IoError> {
         self.read_input(buf, timeout_ms).map_err(IoError::new)
