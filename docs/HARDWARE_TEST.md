@@ -463,5 +463,20 @@ Kalau log terus mengulang `cannot hide the controller: HidHide request failed ..
 |---|---|---|---|
 | 8 Des 2026 | tanpa HidHide | lulus (agent) | HidHide belum terpasang: toast `HidHide is not installed` tampil sekali saat start (screenshot), log tidak berulang, controller BT tetap tersambung dan dipetakan. Menu menampilkan "Hide original DS4 (HidHide)" (tercentang) dan "Restore DS4". |
 | 8 Des 2026 | instance ID | lulus (agent) | `cargo test -p app-core --test instance_id -- --ignored` dengan DS4 v2 lewat Bluetooth: ID dari path HID cocok dengan salah satu device HIDClass di `Get-PnpDevice`, diawali `HID\` dan memuat `054C`. ID tidak dicetak. |
-| | 1 sampai 8 | | |
+| 8 Des 2026 | 1 sampai 7 | lulus (agent, HidHide v1.5.230 dipasang Afza, Windows sudah restart) | Lihat catatan di bawah tabel. |
+| | reconnect saat tersembunyi, tester browser | | Butuh tangan Afza. |
+
+Catatan run 8 Des 2026 (DS4 v2, Bluetooth lalu USB, tray release dijalankan lewat Explorer sehingga **tidak admin**, dicek lewat token proses; shell agent sendiri ternyata admin, jadi run tray sebelumnya dari shell tidak membuktikan apa-apa soal admin):
+- Saklar global HidHide mati setelah instalasi (bawaan): log `hiding: TurnedOff`, tray tidak menyalakannya. Afza menyalakannya di HidHide Configuration Client; tray mendeteksinya tanpa restart (`hiding: Waiting`).
+- **Langkah 5 (sibuk):** DS4 tersambung saat client masih terbuka: `HidHide is in use ...`, lalu 8 detik kemudian berhasil.
+- **v1.5.230 tidak punya session blacklist:** log `HidHide has no session blacklist; using the persistent one`. Deteksi cadangan bekerja.
+- **Langkah 1:** `ds4ctl list` (program lain, bahkan dijalankan admin) tidak lagi melihat DS4, sementara tray tetap membaca report dan pad Xbox virtual ada (1). Saat Afza mencolok USB, sesi pindah ke USB dan instance USB juga tersembunyi (`hidden.toml` berisi 2 ID: BT dan USB).
+- **Langkah 4:** Restore DS4 lewat menu: DS4 terlihat lagi, `hidden.toml` hilang, `hide_physical = false` tersimpan. Centang lagi: tersembunyi lagi.
+- **Langkah 2:** Exit: DS4 terlihat lagi, `hidden.toml` hilang, pad 0, log sesi tanpa peringatan.
+- **Langkah 3:** kill paksa saat tersembunyi: DS4 tetap tersembunyi dan `hidden.toml` tetap ada (diduga, tanpa session blacklist). Start berikutnya: `released 1 device(s) a previous run left hidden`, lalu tersambung dan disembunyikan lagi. Exit: terlihat.
+- **Langkah 6:** toast `HidHide is switched off` dipicu saat saklar mati (log `TurnedOff`); tampilan toast tidak di-screenshot.
+- **Langkah 7:** semua di atas oleh tray tanpa admin.
+- **Langkah 8:** daftar HidHide Afza tidak berisi entri lain, jadi hanya dites dengan HidHide palsu (`an_entry_the_user_made_is_never_removed`).
+- **Belum:** controller putus lalu tersambung lagi **saat ID-nya masih di blacklist** (menguji whitelist exe tray), dan lihat di tester browser bahwa hanya Xbox 360 Controller yang tampil.
+
 
