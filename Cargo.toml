@@ -19,8 +19,14 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 anyhow = "1"
+# Windows only: ViGEmBus client. The feature enables the rumble notification (PLAN M4).
+vigem-client = { version = "0.1.4", features = ["unstable_xtarget_notification"] }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 ds4-proto = { path = "crates/ds4-proto" }
+ds4-map = { path = "crates/ds4-map" }
 ds4-hid = { path = "crates/ds4-hid" }
+vpad = { path = "crates/vpad" }
+app-core = { path = "crates/app-core" }
 
 [workspace.lints.rust]
 # Only the Windows glue crates (vpad, hidhide-client, app-core) may opt in to unsafe.

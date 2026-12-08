@@ -6,5 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+ds4-map.workspace = true
+thiserror.workspace = true
+
+# ViGEmBus is Windows only.
+[target.'cfg(windows)'.dependencies]
+vigem-client.workspace = true
+
 [lints]
 workspace = true
