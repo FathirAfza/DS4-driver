@@ -3,6 +3,7 @@
 mod commands;
 mod hexline;
 mod render;
+mod run;
 mod watch;
 
 use anyhow::{Result, anyhow};
@@ -65,6 +66,19 @@ enum Command {
     },
     /// Read the calibration feature report and print it as hex.
     Calib,
+    /// Present the controller as a virtual Xbox 360 pad until Ctrl+C (needs ViGEmBus).
+    /// Latency statistics are logged every 10 s at debug level.
+    Run {
+        /// Where the virtual controller comes from.
+        #[arg(long, value_enum, default_value_t = run::BackendArg::Vigem)]
+        backend: run::BackendArg,
+        /// Label for the latency lines: what you are doing while it runs.
+        #[arg(long, value_enum, default_value_t = run::ScenarioArg::Idle)]
+        scenario: run::ScenarioArg,
+        /// Log verbosity (debug shows the latency statistics).
+        #[arg(long, value_enum, default_value_t = run::LogArg::Debug)]
+        log: run::LogArg,
+    },
     /// Reconnect test: wait for the controller to connect N times (switch it off and on).
     Watch {
         /// Stop after this many successful connections.
@@ -100,6 +114,11 @@ fn main() -> Result<()> {
             commands::rumble(&filter, cli.device, weak, strong, ms)
         }
         Command::Calib => commands::calib(&filter, cli.device),
+        Command::Run {
+            backend,
+            scenario,
+            log,
+        } => run::run(&filter, cli.device, backend, scenario, log),
         Command::Watch {
             cycles,
             timeout_secs,
@@ -161,6 +180,39 @@ mod tests {
             }
         ));
         assert!(Cli::try_parse_from(["ds4ctl", "watch", "--cycles", "x"]).is_err());
+    }
+
+    #[test]
+    fn parses_run_options() {
+        let cli = Cli::try_parse_from(["ds4ctl", "run"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Run {
+                backend: run::BackendArg::Vigem,
+                scenario: run::ScenarioArg::Idle,
+                log: run::LogArg::Debug
+            }
+        ));
+        let cli = Cli::try_parse_from([
+            "ds4ctl",
+            "run",
+            "--backend",
+            "null",
+            "--scenario",
+            "lightbar",
+            "--log",
+            "info",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Run {
+                backend: run::BackendArg::Null,
+                scenario: run::ScenarioArg::Lightbar,
+                log: run::LogArg::Info
+            }
+        ));
+        assert!(Cli::try_parse_from(["ds4ctl", "run", "--backend", "nope"]).is_err());
     }
 
     #[test]

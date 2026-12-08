@@ -8,9 +8,15 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+app-core.workspace = true
 clap.workspace = true
+ctrlc.workspace = true
 ds4-hid.workspace = true
+ds4-map.workspace = true
 ds4-proto.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vpad.workspace = true
 
 [lints]
 workspace = true

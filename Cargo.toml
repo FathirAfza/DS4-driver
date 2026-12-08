@@ -22,6 +22,10 @@ anyhow = "1"
 # Windows only: ViGEmBus client. The feature enables the rumble notification (PLAN M4).
 vigem-client = { version = "0.1.4", features = ["unstable_xtarget_notification"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# Binaries only: log output for ds4ctl (no env-filter, so no regex dependency).
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+# ds4ctl only: Ctrl+C handler without unsafe code in our crate.
+ctrlc = "3.5"
 ds4-proto = { path = "crates/ds4-proto" }
 ds4-map = { path = "crates/ds4-map" }
 ds4-hid = { path = "crates/ds4-hid" }
