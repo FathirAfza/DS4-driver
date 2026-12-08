@@ -441,3 +441,24 @@ Sisa untuk Afza (sudah dikerjakan, lihat baris terakhir tabel): langkah 4 (Bluet
 | 8 Des 2026 | 1, 3, 7, 8 | lulus (agent) | Lihat tabel di atas. |
 | 8 Des 2026 | 2, 5, 6 | sebagian (agent) | Sisa butuh tangan Afza. |
 | 8 Des 2026 | 2 (tombol dan stick di `joy.cpl`), 4 (Bluetooth lewat tray), 5 (rumble setelah Reload config), 6 (lightbar kembali biru setelah Exit) | lulus (laporan Afza) | Afza menjawab "semua lulus" tanpa angka tambahan; tidak ada log atau catatan rinci. |
+
+## Tes 17. HidHide (M6)
+
+Prasyarat, dikerjakan Afza karena butuh admin: unduh HidHide **v1.5.230** dari `https://github.com/nefarius/HidHide/releases/tag/v1.5.230.0`, jalankan installer, **restart Windows**. Setelah itu agent bisa menjalankan sebagian besar langkah di bawah sendiri (log, kill proses, cek tester); yang butuh tangan Afza hanya mencolok controller dan melihat tester.
+
+Jalankan `.\target\release\ds4tray.exe` (build terbaru), HidHide Configuration Client **tertutup**, centang "Hide original DS4 (HidHide)" aktif.
+
+1. **Sembunyi.** Colok DS4. Log berisi `controller hidden from other programs`, dan salah satu dari: (a) tanpa baris lain (session blacklist dipakai), atau (b) `HidHide has no session blacklist; using the persistent one` lalu berkas `%LOCALAPPDATA%\DS4Tray\hidden.toml` ada. Di `https://hardwaretester.com/gamepad` dan `joy.cpl` hanya ada **Xbox 360 Controller**, tidak ada "Wireless Controller". Rumble dan input tetap jalan.
+2. **Exit.** Pilih Exit: DS4 asli muncul lagi di tester (cabut-colok kalau belum), `hidden.toml` hilang.
+3. **Kill paksa.** Jalankan lagi, tunggu sembunyi, lalu `Stop-Process -Name ds4tray -Force`. Mode session: DS4 langsung terlihat lagi. Mode permanen: DS4 tetap tersembunyi; jalankan DS4Tray lagi, log berisi `released 1 device(s) a previous run left hidden`, lalu DS4 disembunyikan lagi oleh run baru. Exit: terlihat.
+4. **Restore DS4.** Saat tersembunyi, pilih Restore DS4: centang "Hide original DS4" hilang dan DS4 terlihat lagi. Centang lagi: tersembunyi lagi.
+5. **Sibuk.** Buka HidHide Configuration Client, lalu colok DS4: log `cannot hide the controller: HidHide is in use ...`. Tutup client: dalam ±2 detik DS4 tersembunyi.
+6. **Saklar global mati.** Di HidHide Configuration Client matikan "Enable device hiding", tutup client, jalankan DS4Tray: toast `HidHide is switched off`, DS4Tray tidak menyalakannya.
+7. **Tanpa admin.** Semua langkah di atas berjalan dari PowerShell biasa (bukan "Run as administrator").
+8. **Daftar lain utuh.** Kalau ada entri lain di tab Devices/Applications HidHide sebelum tes, entri itu masih ada setelah tes.
+
+| Tanggal | Langkah | Hasil | Catatan |
+|---|---|---|---|
+| 8 Des 2026 | tanpa HidHide | lulus (agent) | HidHide belum terpasang: toast `HidHide is not installed` tampil sekali saat start (screenshot), log tidak berulang, controller BT tetap tersambung dan dipetakan. Menu menampilkan "Hide original DS4 (HidHide)" (tercentang) dan "Restore DS4". |
+| | 1 sampai 8 | | |
+

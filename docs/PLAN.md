@@ -273,6 +273,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [ ] Afza: game berbasis SDL/Steam hanya melihat 1 controller
 - **Selesai kalau:** setelah app di-kill paksa, DS4 bisa dipulihkan sesuai dokumentasi.
 - Rencana 8 Des 2026 (disetujui Afza): ADR-0005 (session blacklist dulu, cadangan blacklist permanen + catatan `hidden.toml` + pemulihan saat start). Saklar global HidHide tidak diubah. Sketsa API §4 diganti sesuai ADR-0005.
+- Status 8 Des 2026 (kode selesai, menunggu HidHide terpasang): `hidhide-client` (kontrak IOCTL dari header HidHide, MIT, atribusi di THIRD_PARTY_NOTICES; Win32 untuk device kontrol, path NT exe, instance ID), `app-core::hide` (session dulu, cadangan permanen + `hidden.toml`, pemulihan saat start, panic hook, saklar global tidak diubah), menu "Hide original DS4 (HidHide)" dan "Restore DS4", toast HidHide tidak terpasang/mati, README bagian pemulihan. Test dengan HidHide palsu: whitelist sebelum sembunyi, session vs permanen, crash lalu pulih saat start, panic hook, saklar mati, sibuk lalu coba lagi, entri lain tidak tersentuh. Di PC Afza tanpa HidHide: toast tampil sekali, tray tetap jalan (Tes 17). **Belum dicentang:** semua item butuh HidHide terpasang dan Tes 17 (termasuk apakah butuh admin dan apakah instance ID dari path HID benar).
 
 ### M7 — Profil & polish · S/M · dites oleh: agent + Afza
 - [ ] Banyak profil di TOML, dipilih dari menu tanpa restart
