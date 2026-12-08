@@ -380,3 +380,40 @@ Yang dicari: apakah `rate` dan `sensor timestamp delta` berubah mengikuti nilai,
 | 8 Des 2026 | 0 (ulang) | 193,9 | 3.903 / 30.077 | 709 | 27 | 1 (`bad_crc`) | Urutan tidak berpengaruh. |
 
 Hasil: **nilai interval 1, 2, 4 tidak mengubah laju report di DS4 v2 ini lewat BT.** Median delta timestamp sensor controller sama (709) untuk semua nilai, dan laju tetap ±182 sampai 194/s. Interval 1 malah menambah report yang hilang (101 vs 27 sampai 54). Controller tidak putus dan tombol/stick tidak dicek terpisah. Kesimpulan untuk PRD D7: bit interval tidak terbukti berguna, jadi **tidak dipakai**. |
+
+## Tes 16. Tray dan jendela pengaturan (M5)
+
+Prasyarat: ViGEmBus terpasang, tidak ada `ds4tray.exe` lain yang jalan. Build release dulu; `ds4tray-settings.exe` harus ada di folder yang sama dengan `ds4tray.exe`:
+
+```
+cargo build --release -p ds4tray -p ds4tray-settings
+```
+
+Jalankan (tidak ada jendela konsol; ikon muncul di tray, mungkin di balik panah ^):
+
+```
+.	argetelease\ds4tray.exe
+```
+
+Langkah dan yang diperhatikan:
+
+1. **Tanpa controller.** Ikon hanya garis tepi abu, tanpa badge. Tooltip `DS4Tray · No controller`. Klik kanan: label `No controller connected`, `Settings…`, `Open config`, `Reload config`, `Open log folder`, `Exit`.
+2. **Colok USB.** Dalam ±2 detik ikon berganti (badge colokan), tooltip `DS4Tray · DS4 v2 · USB · NN%`, dan `joy.cpl` menampilkan satu Xbox 360 Controller yang bergerak benar.
+3. **Settings….** Jendela terbuka dengan nama controller, koneksi, dan baterai. Klik `Settings…` lagi: tidak boleh muncul jendela kedua. Catat RAM proses `ds4tray-settings` saat terbuka (Task Manager, tab Details, kolom Memory (private working set)) dan RAM `ds4tray` saat jendela tertutup. Tutup jendela: prosesnya harus hilang.
+4. **Bluetooth.** Cabut USB, nyalakan controller lewat BT: ikon berganti (badge lingkaran), tetap satu pad virtual. Baterai di tooltip dan jendela harus masuk akal.
+5. **Config.** `Open config` membuka Notepad. Ubah `rumble_strength` menjadi `0.3`, simpan, `Reload config`: rumble di tester browser jadi lebih lemah tanpa restart. Rusak-kan file (hapus tanda `]` di `[general]`), `Reload config`: harus muncul toast `config problem` dan app tetap jalan dengan default.
+6. **Exit.** Pilih `Exit`: ikon hilang, pad virtual hilang dari `joy.cpl`, lightbar kembali biru redup, dan `Get-Process ds4tray` tidak menemukan apa pun.
+7. **Instance ganda.** Jalankan `ds4tray.exe` dua kali: yang kedua keluar sendiri dan memunculkan toast `already running`.
+8. **Startup dan RAM tray.** Catat berapa detik sampai ikon muncul (target < 1 detik) dan RAM `ds4tray` (target < 30 MB, jendela tertutup).
+
+Kalau ada langkah yang gagal, salin juga isi folder log (`Open log folder`, berkas terbaru).
+
+Hasil agent, 8 Des 2026 (tanpa controller, build release/debug, APPDATA dan LOCALAPPDATA dialihkan ke folder scratch):
+- Tray hidup dan stabil, log dan `config.toml` default tertulis, instance kedua keluar sendiri (langkah 7 sebagian; toast tidak dilihat).
+- Jendela pengaturan, tiga keadaan dengan `status.toml` buatan (terhubung 75%, baterai 15%, tray tidak jalan): font Segoe UI termuat, tema mengikuti Windows, teks terbaca. Proses release saat terbuka: working set ±103 MB (probe minimal egui sebelumnya 86 sampai 108 MB).
+- Satu `ds4tray.exe` build debug lain sudah jalan di PC (bukan dari agent), working set 6,4 MB; angka tray rilis dan waktu startup belum diukur agent.
+
+| Tanggal | Langkah | Hasil | Catatan |
+|---|---|---|---|
+| | 1 sampai 8 | | |
+
