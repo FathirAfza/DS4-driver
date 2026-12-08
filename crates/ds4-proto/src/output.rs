@@ -20,16 +20,23 @@ use crate::types::{OutputState, Transport};
 /// Writes an output report into `buf` and returns the number of bytes to send
 /// (32 for USB, 78 for Bluetooth). Bytes past that length are zeroed.
 ///
-/// Every report sets all three valid flags (motors, lightbar, blink), so one
-/// report fully describes the state. Whether a given clone tolerates this is
-/// to be confirmed on hardware (M2/M3).
+/// Every report sets the motor and lightbar valid flags, so one report fully
+/// describes the state. The blink flag is set only when a blink time is given:
+/// on a real DS4 v2 (USB) a blink flag with both times zero turned the lightbar
+/// off, and a lightbar-only flag (`0x02`) did not light it either (M2 hardware
+/// probe, 8 Dec 2026). `0x03` is the combination that worked.
 pub fn build_output(
     out: &OutputState,
     transport: Transport,
     buf: &mut [u8; BT_OUTPUT_LEN],
 ) -> usize {
     buf.fill(0);
-    let flags = FLAG_MOTOR | FLAG_LED | FLAG_BLINK;
+    let blink = if out.blink_on != 0 || out.blink_off != 0 {
+        FLAG_BLINK
+    } else {
+        0
+    };
+    let flags = FLAG_MOTOR | FLAG_LED | blink;
     match transport {
         Transport::Usb => {
             buf[0] = USB_OUTPUT_ID;
@@ -82,7 +89,10 @@ mod tests {
         let len = build_output(&sample(), Transport::Usb, &mut buf);
         assert_eq!(len, 32);
         assert_eq!(buf[0], 0x05);
-        assert_eq!(buf[1], 0x07, "valid_flag0: motor | led | blink");
+        assert_eq!(
+            buf[1], 0x07,
+            "valid_flag0: motor | led | blink (blink times are set)"
+        );
         assert_eq!(buf[2], 0);
         assert_eq!(buf[3], 0);
         assert_eq!(buf[4], 0x55, "motor_right is the small motor");
@@ -103,7 +113,7 @@ mod tests {
         assert_eq!(buf[0], 0x11);
         assert_eq!(buf[1], 0xC0, "hw_control");
         assert_eq!(buf[2], 0, "audio_control");
-        assert_eq!(buf[3], 0x07, "valid_flag0");
+        assert_eq!(buf[3], 0x07, "valid_flag0: motor | led | blink");
         assert_eq!((buf[4], buf[5]), (0, 0));
         assert_eq!(buf[6], 0x55);
         assert_eq!(buf[7], 0xAA);
@@ -124,6 +134,28 @@ mod tests {
             }
         }
         assert_eq!(buf[74..78], (!crc).to_le_bytes());
+    }
+
+    #[test]
+    fn blink_flag_only_when_a_blink_time_is_set() {
+        let mut buf = [0u8; 78];
+        let steady = OutputState {
+            led: Rgb { r: 0, g: 255, b: 0 },
+            ..OutputState::default()
+        };
+        build_output(&steady, Transport::Usb, &mut buf);
+        assert_eq!(buf[1], 0x03, "motor | led only, as verified on a DS4 v2");
+        build_output(&steady, Transport::Bluetooth, &mut buf);
+        assert_eq!(buf[3], 0x03);
+        for (on, off) in [(1, 0), (0, 1), (255, 255)] {
+            let blinking = OutputState {
+                blink_on: on,
+                blink_off: off,
+                ..steady
+            };
+            build_output(&blinking, Transport::Usb, &mut buf);
+            assert_eq!(buf[1], 0x07, "on={on} off={off}");
+        }
     }
 
     #[test]

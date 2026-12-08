@@ -60,11 +60,11 @@ cargo run -p ds4ctl -- rumble 0 255 500
 
 Harapan: lightbar berubah merah, hijau, biru. `rumble 255 0` menggetarkan motor **kecil** (getaran halus), `rumble 0 255` motor **besar** (getaran berat), masing-masing sekitar setengah detik lalu berhenti. Lightbar tetap menyala di warna terakhir sampai controller dimatikan atau dicabut.
 
-Kalau lightbar tidak berubah atau rumble diam, catat itu. Bisa jadi controller (terutama clone) menolak `valid_flag` yang kita kirim.
+Kalau lightbar tidak berubah atau rumble diam, catat itu. Catatan 8 Des 2026: pada DS4 v2 ini lightbar hanya menyala dengan `valid_flag0 = 0x03` (motor+LED); bit blink `0x04` dengan durasi 0 dan flag `0x02` saja membuatnya tetap mati, jadi `build_output` hanya menyetel bit blink bila waktu blink diisi.
 
 | Tanggal | Controller | USB/BT | Hasil | Catatan |
 |---|---|---|---|---|
-| 8 Des 2026 | DS4 v2 | USB | Perintah sukses, efek fisik belum dikonfirmasi | `led` merah/hijau/biru dan `rumble 255 0 500` / `rumble 0 255 500` selesai tanpa error (write USB 32 B penuh). Agent tidak bisa melihat lightbar atau merasakan getaran, jadi Afza perlu mengonfirmasi dengan mata dan tangan. |
+| 8 Des 2026 | DS4 v2 | USB | Lightbar: gagal lalu diperbaiki; rumble: belum dikonfirmasi | Versi awal (`valid_flag0 = 0x07`) tidak menyalakan lightbar. Probe 6 variasi: hanya `0x03` (motor+LED, tanpa bit blink) menyala (hijau terlihat, Afza); `0x07`, `0xFF`, dan `0x02` saja tidak. `build_output` kini hanya menyetel bit blink bila waktu blink diisi. Konfirmasi warna lain (merah, biru, kuning, putih) dan rumble menunggu Afza. |
 
 ## Tes 4. Kalibrasi (opsional, bahan M3)
 
