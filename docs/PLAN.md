@@ -202,14 +202,15 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - **Selesai kalau:** CI hijau di commit pertama.
 
 ### M1 — `ds4-proto` · M · dites oleh: agent
-- [ ] Tipe `InputState`, `BasicState`, `OutputState`, `Buttons`, `Dpad`, `Battery`, `TouchPoint`
-- [ ] `parse_input`: USB `0x01` (64 B), BT `0x11` (78 B + cek CRC), BT minimal `0x01`
-- [ ] `build_output`: USB `0x05` (32 B) dan BT `0x11` (78 B, `hw_control = 0xC0`, CRC seed `0xA2`)
-- [ ] `crc32_with_seed` + test yang membandingkan dengan implementasi CRC kedua yang ditulis independen di test
-- [ ] Parser kalibrasi `0x02` / `0x05` (simpan mentah dulu)
-- [ ] Unit test pakai report sintetis yang dibangun dari layout RESEARCH §6
-- [ ] `proptest`: input acak tidak pernah bikin panic
+- [x] Tipe `InputState`, `BasicState`, `OutputState`, `Buttons`, `Dpad`, `Battery`, `TouchPoint`
+- [x] `parse_input`: USB `0x01` (64 B), BT `0x11` (78 B + cek CRC), BT minimal `0x01`
+- [x] `build_output`: USB `0x05` (32 B) dan BT `0x11` (78 B, `hw_control = 0xC0`, CRC seed `0xA2`)
+- [x] `crc32_with_seed` + test yang membandingkan dengan implementasi CRC kedua yang ditulis independen di test
+- [x] Parser kalibrasi `0x02` / `0x05` (simpan mentah dulu)
+- [x] Unit test pakai report sintetis yang dibangun dari layout RESEARCH §6
+- [x] `proptest`: input acak tidak pernah bikin panic
 - **Selesai kalau:** test lulus di Linux dan Windows; crate tanpa `unsafe`.
+- Catatan 8 Des 2026: lulus di Windows lokal (28 test + `cargo deny`); `forbid(unsafe_code)` aktif. Bagian Linux menunggu CI `portable-core` hijau. Parser kalibrasi baru memvalidasi ID/ukuran dan menyimpan byte mentah (CRC feature belum dicek, field IMU belum didekode). Aturan baterai (SDL) dan flag HID BT bit 7 belum terverifikasi di hardware (M2/M3).
 
 ### M2 — `ds4-hid` + `ds4ctl` (USB) · M · dites oleh: agent + Afza
 - [ ] Enumerasi DS4 (VID/PID FR-01 + allowlist config)
@@ -241,7 +242,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 ### M4b — Mode latensi rendah · M · dites oleh: agent + Afza
 > Prasyarat: M3 (BT jalan) dan M4 (pipeline + metrik). Satu sesi sendiri, jangan digabung dengan M5.
 - [ ] Baseline: Afza menjalankan skenario latency M4 (idle, rumble terus-menerus, lightbar berubah) di USB dan BT; hasil dicatat di `docs/HARDWARE_TEST.md`
-- [ ] Riset bit poll-rate BT (PRD D7): baca sumber yang boleh dibaca (SDL, dokumentasi hid-playstation; DS4Windows hanya untuk memahami perilaku, jangan disalin). Kalau tidak terkonfirmasi, minta capture dari Afza. Tidak dipakai sebelum terverifikasi dan diberi test
+- [ ] Riset bit poll-rate BT (PRD D7): baca sumber yang boleh dibaca (SDL, dokumentasi hid-playstation; DS4Windows hanya untuk memahami perilaku, jangan disalin). Kalau tidak terkonfirmasi, minta capture dari Afza. Petunjuk dari SDL (zlib, 8 Des 2026): output BT `hw_control = 0xC0 | interval`, jadi 6 bit bawah byte 1 kemungkinan interval report; belum terverifikasi. Tidak dipakai sebelum terverifikasi dan diberi test
 - [ ] Tulis `docs/adr/0002-mode-latensi-rendah.md` (konteks → keputusan → konsekuensi), minta OK Afza **sebelum** mengubah session thread
 - [ ] Implementasi sesuai ADR: penulis output terpisah + mailbox state terbaru, lightbar Auto hanya menulis saat level berubah, prioritas thread + timer 1 ms (`unsafe` Win32 dengan `// SAFETY:`), flag `latency.low_latency_bluetooth` / `low_latency_usb` dibaca dari config (default aktif)
 - [ ] Ukur ulang skenario yang sama dan bandingkan dengan baseline

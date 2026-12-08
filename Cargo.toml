@@ -11,6 +11,12 @@ publish = false
 
 
 
+[workspace.dependencies]
+# Third-party dependencies are added when a milestone needs them.
+crc32fast = "1.5"
+thiserror = "2"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+
 [workspace.lints.rust]
 # Only the Windows glue crates (vpad, hidhide-client, app-core) may opt in to unsafe.
 unsafe_code = "deny"
