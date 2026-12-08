@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use app_core::statusfile::StatusFile;
 use app_core::{
     Command, Config, ControllerManager, DeviceSource, IoError, Lightbar, ManagerParams, Notice,
     OpenedDevice, Problem, ReportIo, Status, Timing, UiEvent, event_channel,
@@ -171,6 +172,14 @@ struct Rig {
 }
 
 fn rig(driver_missing: bool, config: Config) -> Rig {
+    rig_with_status(driver_missing, config, None)
+}
+
+fn rig_with_status(
+    driver_missing: bool,
+    config: Config,
+    status_file: Option<std::path::PathBuf>,
+) -> Rig {
     let world = World::default();
     let backend = NullBackend::new();
     let log = backend.log();
@@ -190,6 +199,7 @@ fn rig(driver_missing: bool, config: Config) -> Rig {
             tick: Duration::from_millis(10),
             scan_interval: Duration::from_millis(20),
         },
+        status_file,
     })
     .unwrap_or_else(|e| panic!("cannot start the manager: {e}"));
     Rig {
@@ -329,4 +339,27 @@ fn shutdown_stops_the_session_and_restores_the_controller() {
         Rgb { r: 0, g: 0, b: 64 },
         "lightbar back to default"
     );
+}
+
+#[test]
+fn the_status_file_follows_the_controller_and_goes_away_at_shutdown() {
+    let dir = std::env::temp_dir().join(format!("ds4tray-manager-status-{}", std::process::id()));
+    let path = dir.join("status.toml");
+    let mut r = rig_with_status(false, Config::default(), Some(path.clone()));
+    wait_until("the idle status file", || {
+        StatusFile::read(&path).is_some_and(|f| f.controller.is_none())
+    });
+
+    r.world.plug_in();
+    r.wait_status("connected", |s| s.controller.is_some());
+    wait_until("the connected status file", || {
+        StatusFile::read(&path).is_some_and(|f| {
+            f.controller
+                .is_some_and(|c| c.name == "Fake DS4" && c.connection == "Bluetooth")
+        })
+    });
+
+    r.manager.shutdown();
+    assert!(!path.exists(), "the file must go with the tray");
+    let _ = std::fs::remove_dir_all(&dir);
 }

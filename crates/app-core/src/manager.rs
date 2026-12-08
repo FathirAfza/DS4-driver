@@ -7,6 +7,7 @@
 //! over an unbounded channel so none are lost.
 
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -20,6 +21,7 @@ use vpad::{Backend, VpadError};
 use crate::config::{Config, Lightbar};
 use crate::io::ReportIo;
 use crate::session::{self, Controls, SessionConfig, SessionError, SessionReport};
+use crate::statusfile::{HEARTBEAT, StatusFile, unix_now};
 
 /// Capacity of the status channel to the UI.
 const EVENT_QUEUE: usize = 32;
@@ -155,6 +157,16 @@ pub enum Problem {
     Hid(String),
 }
 
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DriverMissing => f.write_str("ViGEmBus is not installed"),
+            Self::Backend(msg) => write!(f, "virtual controller unavailable: {msg}"),
+            Self::Hid(msg) => write!(f, "cannot look for controllers: {msg}"),
+        }
+    }
+}
+
 /// Everything the UI needs to draw the icon, tooltip and menu.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Status {
@@ -224,6 +236,8 @@ pub struct ManagerParams {
     pub wake: Waker,
     /// Wake-up intervals.
     pub timing: Timing,
+    /// Where to publish `status.toml` for the settings window (`None`: nowhere).
+    pub status_file: Option<PathBuf>,
 }
 
 /// Creates the event channel the UI reads from.
@@ -308,6 +322,8 @@ struct Worker {
     /// The status the UI has, so that only changes are sent.
     sent: Option<Status>,
     init: Option<SourceFactory>,
+    status_file: Option<PathBuf>,
+    last_status_write: Option<Instant>,
 }
 
 impl Worker {
@@ -326,6 +342,8 @@ impl Worker {
             last_connect_error: None,
             sent: None,
             init: Some(params.source),
+            status_file: params.status_file,
+            last_status_write: None,
         }
     }
 
@@ -355,6 +373,9 @@ impl Worker {
             self.tick();
         }
         self.stop_session();
+        if let Some(path) = &self.status_file {
+            let _ = std::fs::remove_file(path);
+        }
     }
 
     fn tick(&mut self) {
@@ -555,12 +576,29 @@ impl Worker {
 
     fn publish(&mut self) {
         let status = self.status();
-        if self.sent.as_ref() == Some(&status) {
+        let changed = self.sent.as_ref() != Some(&status);
+        if changed && self.send(UiEvent::Status(status.clone())) {
+            self.sent = Some(status.clone());
+        }
+        self.write_status_file(&status, changed);
+    }
+
+    /// Keeps `status.toml` current: on every change, and as a heartbeat.
+    fn write_status_file(&mut self, status: &Status, changed: bool) {
+        let Some(path) = &self.status_file else {
+            return;
+        };
+        let due = self
+            .last_status_write
+            .is_none_or(|t| t.elapsed() >= HEARTBEAT);
+        if !(changed || due) {
             return;
         }
-        if self.send(UiEvent::Status(status.clone())) {
-            self.sent = Some(status);
+        let file = StatusFile::from_status(status, unix_now());
+        if let Err(err) = file.write(path) {
+            tracing::debug!("cannot write the status file: {err}");
         }
+        self.last_status_write = Some(Instant::now());
     }
 
     /// `try_send`: the UI may be busy; a full queue drops the event.

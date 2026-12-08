@@ -72,11 +72,7 @@ pub fn controller_label(c: &ControllerStatus) -> String {
 /// Why the app is not working, in words for a person.
 #[must_use]
 pub fn problem_text(problem: &Problem) -> String {
-    match problem {
-        Problem::DriverMissing => "ViGEmBus is not installed".to_owned(),
-        Problem::Backend(msg) => format!("virtual controller unavailable: {msg}"),
-        Problem::Hid(msg) => format!("cannot look for controllers: {msg}"),
-    }
+    problem.to_string()
 }
 
 /// Tooltip text. Windows cuts tooltips at 127 characters.

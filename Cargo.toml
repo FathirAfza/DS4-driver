@@ -33,6 +33,9 @@ tracing-appender = { version = "0.2", default-features = false }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 tray-icon = { version = "0.28", default-features = false }
 tauri-winrt-notification = "0.8"
+# ds4tray-settings only (ADR-0003): immediate-mode UI in its own process. No default fonts: they
+# bring OFL-1.1 and Ubuntu-font-1.0; the window loads Segoe UI from the system instead.
+eframe = { version = "0.33", default-features = false, features = ["glow"] }
 windows-sys = { version = "0.61", default-features = false, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }

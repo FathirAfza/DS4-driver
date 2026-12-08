@@ -48,6 +48,7 @@ pub struct Startup {
 }
 
 struct Ids {
+    settings: MenuId,
     open_config: MenuId,
     reload_config: MenuId,
     open_logs: MenuId,
@@ -128,6 +129,7 @@ fn install_menu_handler(proxy: EventLoopProxy<UserEvent>) {
 impl App {
     fn build_tray(&self) -> anyhow::Result<Tray> {
         let label = MenuItem::new(view::menu_label(&self.status), false, None);
+        let settings = MenuItem::new("Settings…", true, None);
         let open_config = MenuItem::new("Open config", true, None);
         let reload_config = MenuItem::new("Reload config", true, None);
         let open_logs = MenuItem::new("Open log folder", true, None);
@@ -136,6 +138,7 @@ impl App {
         menu.append_items(&[
             &label,
             &PredefinedMenuItem::separator(),
+            &settings,
             &open_config,
             &reload_config,
             &open_logs,
@@ -152,6 +155,7 @@ impl App {
             icon,
             label,
             ids: Ids {
+                settings: settings.id().clone(),
                 open_config: open_config.id().clone(),
                 reload_config: reload_config.id().clone(),
                 open_logs: open_logs.id().clone(),
@@ -201,6 +205,8 @@ impl App {
         };
         if *id == tray.ids.quit {
             event_loop.exit();
+        } else if *id == tray.ids.settings {
+            open_settings();
         } else if *id == tray.ids.open_config {
             self.open_config();
         } else if *id == tray.ids.reload_config {
@@ -319,5 +325,24 @@ fn notify_problem(problem: &Problem) {
 fn open_with(program: &str, path: &std::path::Path) {
     if let Err(err) = Command::new(program).arg(path).spawn() {
         tracing::warn!("cannot start {program}: {err}");
+    }
+}
+
+/// Starts the settings window: a separate program next to this one (ADR-0003).
+/// A second click while it is open does nothing; the window holds a mutex.
+fn open_settings() {
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|dir| dir.join("ds4tray-settings.exe")));
+    match exe {
+        Some(path) if path.exists() => {
+            if let Err(err) = Command::new(&path).spawn() {
+                tracing::warn!("cannot start the settings window: {err}");
+            }
+        }
+        _ => notify::toast(
+            "DS4Tray",
+            "ds4tray-settings.exe was not found next to ds4tray.exe.",
+        ),
     }
 }

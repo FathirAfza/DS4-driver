@@ -68,6 +68,7 @@ fn main() -> anyhow::Result<()> {
         events: events_tx,
         wake,
         timing: Timing::default(),
+        status_file: app_core::statusfile::status_path(),
     })
     .context("cannot start the controller manager")?;
 
