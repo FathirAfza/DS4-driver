@@ -10,7 +10,9 @@ publish.workspace = true
 ds4-hid.workspace = true
 ds4-map.workspace = true
 ds4-proto.workspace = true
+serde.workspace = true
 thiserror.workspace = true
+toml.workspace = true
 tracing.workspace = true
 vpad.workspace = true
 

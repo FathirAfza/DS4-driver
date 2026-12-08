@@ -5,7 +5,7 @@ members = ["crates/*", "apps/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -26,6 +26,9 @@ tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 # ds4ctl only: Ctrl+C handler without unsafe code in our crate.
 ctrlc = "3.5"
+# M5: config file (TOML). Tray, logging and channel crates are added when used.
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
 ds4-proto = { path = "crates/ds4-proto" }
 ds4-map = { path = "crates/ds4-map" }
 ds4-hid = { path = "crates/ds4-hid" }

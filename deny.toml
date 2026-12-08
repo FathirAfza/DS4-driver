@@ -1,6 +1,10 @@
 # cargo-deny policy. See PLAN §0 and AGENTS.md: no GPL/LGPL/AGPL dependencies.
 [graph]
-targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+# Windows only: the app ships for Windows, and `tray-icon` drags Linux-only
+# crates with MPL-2.0 / LLVM-exception licences into a Linux graph (PLAN M5).
+# The portable crates (ds4-proto, ds4-map) have no Linux-only dependencies;
+# CI still tests them on Linux.
+targets = ["x86_64-pc-windows-msvc"]
 
 [advisories]
 version = 2

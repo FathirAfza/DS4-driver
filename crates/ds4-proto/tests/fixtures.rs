@@ -20,7 +20,7 @@ fn load(name: &str) -> Vec<Vec<u8>> {
 fn decode_line(line: &str) -> Vec<u8> {
     let line = line.trim();
     assert!(
-        line.len() % 2 == 0 && line.is_ascii(),
+        line.len().is_multiple_of(2) && line.is_ascii(),
         "bad hex line: {line:?}"
     );
     (0..line.len())

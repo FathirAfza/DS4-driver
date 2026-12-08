@@ -4,10 +4,12 @@
 //! contended lock and uses no async runtime (AGENTS.md). Threads, config and the
 //! controller manager arrive in later milestones.
 
+pub mod config;
 pub mod io;
 pub mod metrics;
 pub mod session;
 
+pub use config::{Config, ConfigError, Lightbar, Loaded, ProfileConfig};
 pub use io::{IoError, ReportIo};
 pub use metrics::{LatencySummary, LatencyWindow};
 pub use session::{Controls, Scenario, SessionConfig, SessionError, SessionReport, run};
