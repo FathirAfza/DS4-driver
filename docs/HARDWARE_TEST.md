@@ -422,6 +422,14 @@ Hasil agent, 8 Des 2026, di PC Afza dengan DS4 v2 di USB (build release; agent m
 | 7 Instance ganda | Lulus | Instance kedua keluar sendiri (kode 0), tetap satu proses. Tampilan toast "already running" belum dilihat. |
 | 8 Startup dan RAM | Lulus | `status.toml` muncul 313 ms setelah start. RAM `ds4tray` (jendela tertutup): working set 16,6 MB, private 6,3 MB (target < 30 MB). |
 
+Run ulang agent (8 Des 2026, setelah controller sempat tercabut tidak sengaja), build release yang sama:
+- **Cabut dan colok USB saat tray jalan (tidak sengaja, tercatat di log):** sesi berakhir dengan `reading from the controller failed ... os error 1167`, tray tetap hidup, dan ±40 detik kemudian saat dicolok lagi `controller connected: DS4 v2 (Usb)` dan pad virtual terbentuk lagi (1 pad). Sesi butuh ±2,7 detik untuk berakhir setelah cabut.
+- Settings… dari tray: dibuka (87,5 MB working set, 96 MB private), klik kedua tidak membuat jendela kedua, ditutup dengan `WM_CLOSE` (sama dengan tombol X): proses hilang.
+- Reload config valid dan config rusak (toast tampil, tray hidup, config asli dipulihkan identik), instance kedua ditolak (kode 0).
+- Exit: ±1,5 detik termasuk membuka menu; antara `exiting` dan sesi berakhir hanya 13 ms (run pertama 2,3 detik, jadi lambatnya Exit tidak konsisten). Pad 1 menjadi 0, `status.toml` terhapus.
+- Start ulang: `status.toml` ada 98 ms setelah start, pad terbentuk lagi, tray 16,5 MB working set (6,3 MB private).
+- Catatan: nama aksesibilitas ikon tray di Windows menumpuk teks tooltip lama dan baru (`No controller DS4Tray · DS4 v2 ...`); hanya ada satu ikon dan satu proses. Tooltip yang tampil saat di-hover belum dilihat agent.
+
 Temuan dari pengetesan ini: berkas config yang disimpan editor dengan BOM UTF-8 ditolak parser; diperbaiki (BOM dibuang) dan pesan toast dipendekkan ke baris pertama.
 
 Satu kejadian tak terjelaskan: sekali dari lima peluncuran jendela pengaturan, prosesnya hilang dalam ±2 detik tanpa jejak crash (tidak ada peristiwa Application Error, tidak ada log panic). Peluncuran ulang 4 kali berikutnya stabil. Kemungkinan jendela ditutup manual; belum terbukti.
