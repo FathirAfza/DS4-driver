@@ -262,7 +262,7 @@ Agent tidak boleh menjalankan installer ini. Sampai bagian ini selesai, `ds4ctl 
 
 | Tanggal | Windows | Hasil | Catatan |
 |---|---|---|---|
-| | | | |
+| 8 Des 2026 | Windows 11 Pro | Lulus | Afza memasang ViGEmBus v1.22.0; agent mengecek `Get-Service ViGEmBus`: `Running`, start type `System`. |
 
 ## Tes 11. Controller Xbox virtual di `joy.cpl` (M4)
 
@@ -280,7 +280,7 @@ Lakukan di USB dan di Bluetooth. Controller yang dipakai Afza belum pernah dites
 
 | Tanggal | USB/BT | Hasil | Catatan |
 |---|---|---|---|
-| | | | |
+| 8 Des 2026 | belum dicatat | Sebagian | Controller "Xbox 360" muncul di `joy.cpl` (dilaporkan Afza). Tombol, D-pad (diagonal), stick, trigger, perilaku Ctrl+C, dan USB vs BT **belum dilaporkan**. |
 
 ## Tes 12. Rumble dari game (M4)
 
