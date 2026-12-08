@@ -112,8 +112,22 @@ impl DeviceSource for HidSource {
         Ok(Some(OpenedDevice {
             io: Box::new(dev),
             transport,
-            name: entry.product.unwrap_or_else(|| "DualShock 4".to_owned()),
+            name: display_name(entry.vid, entry.pid, entry.product.as_deref()),
         }))
+    }
+}
+
+/// Sony's vendor ID and the DS4 product IDs (RESEARCH §6; AGENTS.md cheat sheet).
+const SONY_VID: u16 = 0x054C;
+
+/// Name for the menu and tooltip: the model for Sony IDs, the product string
+/// for anything else (clones with their own VID/PID).
+fn display_name(vid: u16, pid: u16, product: Option<&str>) -> String {
+    match (vid, pid) {
+        (SONY_VID, 0x05C4) => "DS4 v1".to_owned(),
+        (SONY_VID, 0x09CC) => "DS4 v2".to_owned(),
+        (SONY_VID, 0x0BA0) => "DS4 (wireless adapter)".to_owned(),
+        _ => product.map_or_else(|| "DualShock 4".to_owned(), str::to_owned),
     }
 }
 
@@ -572,4 +586,21 @@ fn allowed(config: &Config) -> Vec<(u16, u16)> {
         .iter()
         .map(|d| (d.vid, d.pid))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_follow_the_product_id() {
+        assert_eq!(
+            display_name(0x054C, 0x05C4, Some("Wireless Controller")),
+            "DS4 v1"
+        );
+        assert_eq!(display_name(0x054C, 0x09CC, None), "DS4 v2");
+        assert_eq!(display_name(0x054C, 0x0BA0, None), "DS4 (wireless adapter)");
+        assert_eq!(display_name(0x1234, 0x5678, Some("Clone Pad")), "Clone Pad");
+        assert_eq!(display_name(0x1234, 0x5678, None), "DualShock 4");
+    }
 }

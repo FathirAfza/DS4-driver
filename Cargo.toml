@@ -28,6 +28,12 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 ctrlc = "3.5"
 # M5: config file (TOML) and channels between threads. Tray and logging crates are added when used.
 crossbeam-channel = "0.5"
+tracing-appender = { version = "0.2", default-features = false }
+# Windows only: event loop, tray icon, toast notifications, Win32 glue (ds4tray, app-core).
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+tray-icon = { version = "0.28", default-features = false }
+tauri-winrt-notification = "0.8"
+windows-sys = { version = "0.61", default-features = false, features = ["Win32_Foundation", "Win32_Security", "Win32_System_Threading"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 toml = { version = "1", default-features = false, features = ["std", "parse", "display", "serde"] }
 ds4-proto = { path = "crates/ds4-proto" }

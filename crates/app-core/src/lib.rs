@@ -9,6 +9,10 @@ pub mod io;
 pub mod manager;
 pub mod metrics;
 pub mod session;
+// Win32 glue: the only `unsafe` in this crate (AGENTS.md).
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod win32;
 
 pub use config::{Config, ConfigError, Lightbar, Loaded, ProfileConfig};
 pub use io::{IoError, ReportIo};
