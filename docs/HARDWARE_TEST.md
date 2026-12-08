@@ -292,7 +292,7 @@ Harapan: DS4 bergetar saat game meminta, berhenti saat game berhenti. Motor besa
 | Tanggal | USB/BT | Game / tester | Hasil | Catatan |
 |---|---|---|---|---|
 | 8 Des 2026 | USB | hardwaretester.com/gamepad (tester browser) | Lulus (laporan Afza) | Rumble jalan dan berhenti normal, tidak nyangkut. Motor besar vs kecil, kekuatan rendah vs penuh, dan Bluetooth **belum dilaporkan**. |
-| 8 Des 2026 | Bluetooth | hardwaretester.com/gamepad | **Belum terbukti** | Tester browser tidak mendeteksi controller saat DS4 dipakai lewat Bluetooth (pesan error belum dicatat, penyebab belum diketahui; controller virtual sendiri terlihat di `joy.cpl`). Rumble lewat jalur game → ViGEm → DS4 baru terbukti di USB. |
+| 8 Des 2026 | Bluetooth | hardwaretester.com/gamepad | Lulus (laporan Afza) | Percobaan pertama: tester tidak mendeteksi controller (pesan error tidak dicatat, kemungkinan halaman belum fokus/belum ada tombol ditekan, belum dipastikan). Percobaan kedua: screenshot menunjukkan `1: Xbox 360 Controller` (XInput STANDARD GAMEPAD, VIBRATION Yes) dan `2: Wireless Controller` (DS4 asli); tombol "Vibration, 1 sec" dan "Vibration, infinite" berhasil (getar, lalu berhenti), jalur game → ViGEm → DS4 lewat Bluetooth. Tester browser, bukan game sungguhan. |
 
 ## Tes 13. Baseline latency (M4, bahan M4b)
 
