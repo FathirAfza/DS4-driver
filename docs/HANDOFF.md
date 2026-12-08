@@ -5,7 +5,7 @@
 ## 1. Posisi proyek
 
 - Repo `F:\Project\Dualshock 4 Drivers`, branch `main`, remote `https://github.com/FathirAfza/DS4-driver.git`. `gh` tidak terpasang: status CI dicek lewat API publik GitHub dengan `curl` (`/repos/FathirAfza/DS4-driver/actions/runs?head_sha=<sha>`).
-- **Commit M4b masih lokal, belum di-push** (7 commit sejak `93698f3`, yang CI-nya hijau). `git push` oleh agent sempat ditolak permission; Afza mengetik `! git push`. Setelah push, cek CI (windows, portable-core Linux, licenses).
+- Semua commit sudah di-push; CI #15 (commit `67179b8`, M4b) hijau (dilihat Afza lewat screenshot; API GitHub tanpa login dibatasi 60 permintaan/jam, jangan polling berulang: cek sekali saja atau minta Afza melihat `https://github.com/FathirAfza/DS4-driver/actions`).
 - **M0, M1, M3, M4, M4b selesai** dan tercentang di PLAN §7 berdasarkan bukti. M4b selesai dengan keputusan **"mode latensi rendah ditunda"** (ADR-0002, disetujui Afza). **M2 belum ditutup:** tinggal capture `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch` (butuh tangan Afza) dan konfirmasi rumble USB lewat `ds4ctl rumble`. **Tidak ada fixture USB yang boleh dikarang.** (Jalur USB sudah terbukti lewat `joy.cpl` dan tester browser di M4.)
 - Crate yang berisi kode: `ds4-proto`, `ds4-map` (mapping, deadzone, remap, rumble scale, `FeedbackMailbox`), `ds4-hid`, `vpad` (`NullBackend`, `ViGEmBackend`), `app-core` (session loop, histogram latency; belum ada ControllerManager/config), `apps/ds4ctl` (+ `run`). **Masih stub kosong:** `hidhide-client`, `apps/ds4tray`.
 - **ViGEmBus v1.22.0 terpasang** (Afza, 8 Des 2026; service `Running`, start type `System`). File installer yang sempat terekstrak ke root repo sudah dihapus. Jangan menaruh binary driver di repo.
@@ -63,6 +63,11 @@ Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di 
 - Struct update `..Profile::default()` hanya jalan karena field `targets` dibuat publik. Jangan kembalikan jadi privat tanpa konstruktor.
 - Edit dokumen dengan skrip Python: cari anchor di **dalam** bagian yang dituju (jangan `s.index` global), pernah salah sasaran dan menimpa M2 sampai M4.
 
+- **Temuan riset M5 (8 Des 2026, proyek scratch di luar repo):** `cargo deny` memeriksa dua target (`deny.toml` `[graph] targets`: Windows dan Linux) dan menggabungkan edge dependency per target. Akibatnya `tray-icon` 0.28 menyeret dependency khusus Linux ke graph Linux walau dipasang di bawah `[target.'cfg(windows)'.dependencies]`: `option-ext` (MPL-2.0, via `dirs`) dan `target-lexicon` (`Apache-2.0 WITH LLVM-exception`, via gtk/system-deps) ditolak. Dengan `targets` hanya Windows atau hanya Linux, lisensinya lulus ("licenses ok"). Jalan keluar yang disarankan: `targets` hanya `x86_64-pc-windows-msvc` (app dikirim untuk Windows; crate portable tidak punya dependency khusus Linux). Alternatif: izinkan dua lisensi itu lewat `exceptions` per crate (MPL-2.0 sengaja belum diizinkan).
+- Set dependency M5 (winit 0.30, tray-icon 0.28, serde, toml 1, tracing-appender 0.2, tauri-winrt-notification 0.8, windows-sys 0.61, crossbeam-channel 0.5) lolos lisensi dengan target Windows saja. `tray-icon` 0.28 dan `muda` 0.22 butuh Rust 1.92; workspace `rust-version = "1.85"` membuat cargo memilih `tray-icon` 0.24.2. Toolchain terpasang 1.100.1, jadi menaikkan `rust-version` ke 1.92 aman.
+- Kandidat GUI jendela pengaturan (hasil `cargo deny`, bukan ukuran RAM): **eframe/egui** gagal tanpa pengecualian: `epaint_default_fonts` (font OFL-1.1 dan Ubuntu Font License), `clipboard-win` dan `error-code` (BSL-1.0); **Slint** berlisensi `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR ...`, tidak lolos kebijakan; **native-windows-gui**: `stretch` 0.3.2 tanpa metadata lisensi. Win32 murni lewat `windows-sys` tidak menambah lisensi baru tapi butuh banyak `unsafe` dan picker warna M7 digambar sendiri. Keputusan di ADR-0003 setelah ukur RAM dan waktu buka.
+- eframe menjalankan event loop sendiri. Jendela di dalam proses tray butuh `winit` `with_any_thread(true)` di thread terpisah, atau jendela sebagai proses terpisah (RAM habis total saat ditutup). Ini bagian ADR-0003.
+
 ## 5. Keputusan yang masih terbuka
 
 1. Crate toast notification Windows belum dipilih (FR-07, FR-14, US-5, US-6): putuskan di M5, cek lisensi lewat `cargo deny`, minta OK Afza.
@@ -71,7 +76,7 @@ Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di 
 4. `PROMPTS.md` prompt 1 menyuruh M0+M1 sekaligus (salah, sudah lewat) dan belum punya prompt M4/M4b/M5.
 5. Desain figcraft (`F:\MCP and Skills\figcraft\workspace\DS4Tray-design.figcraft`): ekspor ke `assets/`, alat `.ico`, mock mode gelap belum dikerjakan. Jangan timpa `AppName-design.figcraft`. figcraft harus dibuka (`figcraft.exe --control 47800`) **sebelum** sesi Claude Code dimulai; di sesi terakhir figcraft gagal tersambung, jadi prasyarat desain M5 (review mock, ekspor aset) butuh Afza.
 6. M2 menunggu empat capture USB dan konfirmasi rumble USB via `ds4ctl rumble`.
-7. Push commit M4b dan cek CI (lihat §1).
+7. **Rencana M5 diajukan 8 Des 2026, menunggu OK Afza** (termasuk tiga keputusan: `deny.toml` target Windows saja, `rust-version` 1.92, toast lewat `tauri-winrt-notification`). Belum ada file kode M5 yang diubah.
 
 ## 6. Tugas berikutnya: M5
 
@@ -79,7 +84,7 @@ Kerjakan **M5 saja** (PLAN §7): binary `ds4tray` (`windows_subsystem = "windows
 
 Prasyarat yang butuh Afza: review mock menu/jendela di figcraft dan ekspor aset (PNG 16/20/24/32 per status + `.ico`; alat konversi `.ico` belum dipilih). Tanpa aset, M5 boleh jalan dengan ikon sementara yang jelas ditandai, tapi jangan centang item aset.
 
-Dependency yang sudah dicek: `winit` 0.30.13 + `tray-icon` 0.28 (lisensi OK). Hindari `directories` (MPL-2.0 lewat `option-ext`; `deny.toml` tidak mengizinkan): pakai `%APPDATA%`/`%LOCALAPPDATA%` dari environment. Config `serde` + `toml`. Panic hook dan uncloak HidHide masuk M6.
+Dependency yang sudah dicek (lihat §4, Temuan riset M5): `winit` 0.30.13 + `tray-icon` 0.28 + `muda` 0.22 lolos lisensi **hanya** setelah `deny.toml` `targets` dibatasi ke Windows, dan butuh `rust-version` 1.92. Hindari `directories` (MPL-2.0 lewat `option-ext`): pakai `%APPDATA%`/`%LOCALAPPDATA%` dari environment. Config `serde` + `toml`. Panic hook dan uncloak HidHide masuk M6.
 
 Aturan proses (CLAUDE.md): mulai dengan **rencana singkat dan tunggu OK Afza** sebelum mengubah file; satu milestone per sesi; jalankan `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, dan `cargo deny check licenses advisories` sebelum bilang selesai; jangan centang checklist tanpa bukti hardware bila disyaratkan; laporan akhir ≤ 10 baris format "Laporan ke Afza". Tulis perintah untuk Afza sebagai blok kode satu baris lengkap (bukan singkatan). Chat Bahasa Indonesia santai; kode, komentar, commit, README dalam English; commit Conventional Commits dengan trailer `Co-Authored-By` dari system reminder.
 
