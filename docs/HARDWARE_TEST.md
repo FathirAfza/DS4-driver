@@ -340,7 +340,18 @@ Tempel semua baris: `latency (HID read done ...)`, `output writes (duration of w
 
 | Tanggal | Skenario | USB/BT | write p50/p99/max (µs) | gap plain p50/p99/max (µs) | gap after_write p50/p99/max (µs) | Catatan |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 8 Des 2026 | idle | BT | 1 tulisan (224) | p50 1.400 sampai 4.000, p99 28.850 sampai 52.550, max 49.042 sampai 63.738 | tidak ada | Run ±32 detik. Latency read→submit p50 25 sampai 35, p99 70 sampai 90, max 196. |
+| 8 Des 2026 | lightbar | BT | 68 sampai 101 tulisan per jendela; p50 240 sampai 250, p99 750 sampai 970, max 805 sampai 970 | p50 3.700 sampai 4.750, p99 27.400 sampai 38.750, max 47.827 sampai 61.869 | p50 1.250 sampai 3.800 (1.250 sampai 1.350 di 3 dari 4 jendela), p99 25.034 sampai 29.051, max 25.034 sampai 33.621 | Latency read→submit p50 20, p99 55 sampai 70, max 154. 1 `bad_crc` awal. |
+| 8 Des 2026 | stress | BT | 332 sampai 656 tulisan per jendela; p50 205 sampai 220, p99 330 sampai 550, max 669 sampai 818 | p50 3.800 sampai 5.000, p99 26.300 sampai 61.300, max 36.274 sampai 76.351 | p50 3.750 sampai 3.850, p99 30.000 sampai 57.500, max 40.110 sampai 65.044 | Latency read→submit p50 15 sampai 20, p99 45 sampai 60, max 113. 1 `bad_crc` awal. |
+| 8 Des 2026 | rumble (konstan) | BT | 1 tulisan (383) | p50 3.900 sampai 4.750, p99 27.750 sampai 31.100, max 47.993 sampai 52.538 | tidak ada | Seperti diduga, rumble konstan hanya 1 tulisan. Latency read→submit p50 20 sampai 25, p99 70 sampai 75, max 106. |
+
+**Hanya Bluetooth.** USB belum dijalankan untuk Tes 14. Build debug, run 25 sampai 35 detik (di bawah 60 detik yang diminta).
+
+Pembacaan awal (bukan keputusan; keputusan ada di ADR-0002):
+- Satu `write_output` di BT memakan p50 ±0,2 ms, p99 ≤ 1 ms, max 0,97 ms. Itu batas atas tambahan delay yang bisa dialami report yang tiba saat menulis.
+- Jeda antar report **tanpa satu pun tulisan** (idle) sudah punya p99 ±28 ms dan max ±50 ms, sama dengan skenario yang menulis. Jadi lonjakan jeda itu berasal dari link BT/stack Windows (report datang bergerombol: min 10 µs, p50 ±4 ms), bukan dari tulisan kita.
+- Jeda setelah tulis tidak lebih panjang dari jeda biasa (p99 dan max sebanding), jadi tidak ada tanda tulisan menahan baca. Di `lightbar`, p50 jeda setelah tulis lebih pendek (±1,3 ms): report datang berdekatan setelah tulisan; penyebabnya belum diketahui dan bukan bukti lag.
+- Latency read→submit tetap p99 ≤ 90 µs di semua skenario, termasuk `stress`.
 
 ## Tes 15. Interval report Bluetooth (PRD D7)
 
@@ -360,4 +371,10 @@ Yang dicari: apakah `rate` dan `sensor timestamp delta` berubah mengikuti nilai,
 
 | Tanggal | Interval | rate (report/s) | gap p50/p99 (µs) | ts delta p50 | skips | ditolak | Catatan |
 |---|---|---|---|---|---|---|---|
-| | | | | | | | |
+| 8 Des 2026 | 0 | 191,7 | 4.006 / 27.612 | 709 | 43 | 1 (`bad_crc`) | Baseline. |
+| 8 Des 2026 | 4 | 191,0 | 3.766 / 29.037 | 709 | 54 | 1 (`bad_crc`) | Sama dengan 0. |
+| 8 Des 2026 | 2 | 192,0 | 3.811 / 27.538 | 709 | 43 | 0 | Sama dengan 0. |
+| 8 Des 2026 | 1 | 182,6 | 3.743 / 35.611 | 709 (p99 2.127, max 6.381) | 101 | 0 | **Sedikit lebih buruk**: laju turun, report yang hilang dua kali lipat. |
+| 8 Des 2026 | 0 (ulang) | 193,9 | 3.903 / 30.077 | 709 | 27 | 1 (`bad_crc`) | Urutan tidak berpengaruh. |
+
+Hasil: **nilai interval 1, 2, 4 tidak mengubah laju report di DS4 v2 ini lewat BT.** Median delta timestamp sensor controller sama (709) untuk semua nilai, dan laju tetap ±182 sampai 194/s. Interval 1 malah menambah report yang hilang (101 vs 27 sampai 54). Controller tidak putus dan tombol/stick tidak dicek terpisah. Kesimpulan untuk PRD D7: bit interval tidak terbukti berguna, jadi **tidak dipakai**. |
