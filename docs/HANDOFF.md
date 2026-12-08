@@ -4,7 +4,7 @@
 
 ## 1. Posisi proyek sekarang
 
-- Repo: `F:\Project\Dualshock 4 Drivers`, branch `main`. M0 selesai lokal (2 commit), kecuali CI belum terbukti: belum ada remote GitHub, `gh` belum terpasang. `ds4tray-docs.zip` (lama) masih untracked, belum dihapus.
+- Repo: `F:\Project\Dualshock 4 Drivers`, branch `main`. M0 selesai, CI hijau di GitHub (`FathirAfza/DS4-driver`). `gh` belum terpasang. `ds4tray-docs.zip` (lama) masih untracked, belum dihapus.
 - Isi `docs/`: `PRD.md` (v0.2), `PLAN.md`, `RESEARCH.md`, `PROMPTS.md`, `HANDOFF.md`. **Belum ada kode Rust.**
 - **Milestone: belum ada yang dikerjakan.** Semua checklist di PLAN §7 masih kosong. Hari ini hanya dokumen dan desain.
 - Toolchain (dicek 8 Des 2026): `rustc` dan `cargo` 1.100.1 (`stable-x86_64-pc-windows-msvc`), `cargo-deny` 0.22.3. VS Build Tools 2022 (MSVC 14.44, Windows SDK 10.0.26100) terpasang dan sudah dites lewat hello-world (build, run, fmt, clippy, test).

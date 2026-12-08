@@ -196,7 +196,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [x] Workspace Cargo + crate kosong sesuai §2 (edition 2024)
 - [x] `rust-toolchain.toml` (stable), `rustfmt.toml`, `[workspace.lints]` (clippy pedantic secukupnya)
 - [x] `deny.toml`: izinkan MIT, Apache-2.0, BSD-2/3-Clause, Zlib, ISC, Unicode-3.0; tolak GPL/LGPL/AGPL
-- [ ] CI GitHub Actions (§9) — `.github/workflows/ci.yml` sudah ditulis, belum pernah dijalankan di GitHub (belum ada remote)
+- [x] CI GitHub Actions (§9) — hijau di commit `0377dce` (windows, portable-core, licenses)
 - [x] `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.md`, README singkat
 - [x] `docs/adr/0001-backend-vigem-dulu.md` (ringkas dari RESEARCH §2)
 - **Selesai kalau:** CI hijau di commit pertama.
