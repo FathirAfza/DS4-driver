@@ -10,7 +10,7 @@ use ds4_proto::{OutputState, Parsed, Rgb, Transport, parse_input};
 use vpad::VirtualPad;
 
 use crate::io::{IoError, ReportIo};
-use crate::metrics::LatencyWindow;
+use crate::metrics::{LatencyWindow, OutputTiming};
 
 /// Pad updates that may fail in a row before the session gives up (about a
 /// second of reports): the backend is gone, not hiccuping.
@@ -27,6 +27,9 @@ pub enum Scenario {
     Rumble,
     /// The lightbar colour keeps changing.
     Lightbar,
+    /// Worst case for output writes: rumble and lightbar change as fast as the
+    /// rate limit allows (`ds4ctl run --scenario stress`).
+    Stress,
 }
 
 impl Scenario {
@@ -37,6 +40,7 @@ impl Scenario {
             Self::Idle => "idle",
             Self::Rumble => "rumble",
             Self::Lightbar => "lightbar",
+            Self::Stress => "stress",
         }
     }
 }
@@ -174,17 +178,26 @@ impl OutputSync {
         }
     }
 
-    fn sync(&mut self, io: &mut impl ReportIo, desired: OutputState, now: Instant) {
+    /// Sends `desired` if it changed and the rate limit allows. Returns how long
+    /// the write took when one was attempted (successful or not).
+    fn sync(
+        &mut self,
+        io: &mut impl ReportIo,
+        desired: OutputState,
+        now: Instant,
+    ) -> Option<Duration> {
         if self.last_sent == Some(desired) {
-            return;
+            return None;
         }
         if let Some(t) = self.last_write
             && now.duration_since(t) < self.min_interval
         {
-            return;
+            return None;
         }
         self.last_write = Some(now);
-        match io.write_output(&desired) {
+        let result = io.write_output(&desired);
+        let took = now.elapsed();
+        match result {
             Ok(()) => {
                 self.last_sent = Some(desired);
                 if self.failing {
@@ -203,6 +216,7 @@ impl OutputSync {
                 self.last_sent = None;
             }
         }
+        Some(took)
     }
 }
 
@@ -231,6 +245,7 @@ pub fn run<IO: ReportIo>(
     let mut report = SessionReport::default();
     let mut buf = [0u8; READ_BUF_LEN];
     let mut latency = LatencyWindow::new();
+    let mut timing = OutputTiming::new();
     let mut window_start = Instant::now();
     let mut output = OutputSync::new(cfg.min_write_interval);
     let mut last_report_at = Instant::now();
@@ -248,10 +263,12 @@ pub fn run<IO: ReportIo>(
         let read_done = Instant::now();
 
         if n == 0 {
+            timing.skip_next_gap();
             if read_done.duration_since(last_report_at) >= cfg.silence_limit {
                 break Err(SessionError::Silent(cfg.silence_limit));
             }
         } else {
+            timing.record_read(read_done);
             last_report_at = read_done;
             let parsed = parse_input(&buf[..n], transport);
             report.counters.record(&parsed);
@@ -269,6 +286,7 @@ pub fn run<IO: ReportIo>(
                         latency.record(submitted_at.duration_since(read_done));
                         if submitted_at.duration_since(window_start) >= cfg.latency_interval {
                             log_latency(&mut latency, cfg.scenario, transport);
+                            log_output_timing(&mut timing, cfg.scenario, transport);
                             window_start = submitted_at;
                         }
                     }
@@ -295,10 +313,13 @@ pub fn run<IO: ReportIo>(
             blink_off: 0,
             bt_interval: 0,
         };
-        output.sync(io, desired, Instant::now());
+        if let Some(took) = output.sync(io, desired, Instant::now()) {
+            timing.record_write(took);
+        }
     };
 
     log_latency(&mut latency, cfg.scenario, transport);
+    log_output_timing(&mut timing, cfg.scenario, transport);
 
     // Motors off and lightbar back, whatever the reason for ending.
     let off = OutputState {
@@ -329,6 +350,39 @@ fn log_latency(window: &mut LatencyWindow, scenario: Scenario, transport: Transp
         );
     }
     window.reset();
+}
+
+/// Logs and clears the output timing windows if they hold samples.
+fn log_output_timing(timing: &mut OutputTiming, scenario: Scenario, transport: Transport) {
+    let s = timing.summaries();
+    if let Some(w) = s.write {
+        tracing::debug!(
+            scenario = scenario.as_str(),
+            transport = transport_name(transport),
+            writes = w.count,
+            write_min_us = w.min_us,
+            write_p50_us = w.p50_us,
+            write_p99_us = w.p99_us,
+            write_max_us = w.max_us,
+            "output writes (duration of write_output)"
+        );
+    }
+    for (kind, gap) in [("plain", s.gap_plain), ("after_write", s.gap_after_write)] {
+        if let Some(g) = gap {
+            tracing::debug!(
+                scenario = scenario.as_str(),
+                transport = transport_name(transport),
+                kind,
+                gaps = g.count,
+                gap_min_us = g.min_us,
+                gap_p50_us = g.p50_us,
+                gap_p99_us = g.p99_us,
+                gap_max_us = g.max_us,
+                "gaps between input reads (50 us resolution)"
+            );
+        }
+    }
+    timing.reset();
 }
 
 fn transport_name(transport: Transport) -> &'static str {
@@ -374,5 +428,42 @@ mod tests {
         assert_eq!(Scenario::Idle.to_string(), "idle");
         assert_eq!(Scenario::Rumble.as_str(), "rumble");
         assert_eq!(Scenario::Lightbar.as_str(), "lightbar");
+        assert_eq!(Scenario::Stress.as_str(), "stress");
+    }
+
+    /// A fake that counts writes.
+    struct CountingIo {
+        writes: u32,
+    }
+
+    impl ReportIo for CountingIo {
+        fn read(&mut self, _: &mut [u8], _: i32) -> Result<usize, IoError> {
+            Ok(0)
+        }
+
+        fn write_output(&mut self, _: &OutputState) -> Result<(), IoError> {
+            self.writes += 1;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn output_sync_reports_the_duration_only_when_it_wrote() {
+        let mut io = CountingIo { writes: 0 };
+        let mut sync = OutputSync::new(Duration::from_secs(3600));
+        let a = OutputState::default();
+        let b = OutputState {
+            motor_large: 9,
+            ..a
+        };
+        let now = Instant::now();
+        assert!(sync.sync(&mut io, a, now).is_some(), "first state is sent");
+        assert!(sync.sync(&mut io, a, now).is_none(), "unchanged: no write");
+        assert!(sync.sync(&mut io, b, now).is_none(), "rate limited");
+        assert_eq!(io.writes, 1);
+        let mut free = OutputSync::new(Duration::ZERO);
+        assert!(free.sync(&mut io, a, now).is_some());
+        assert!(free.sync(&mut io, b, now).is_some());
+        assert_eq!(io.writes, 3);
     }
 }
