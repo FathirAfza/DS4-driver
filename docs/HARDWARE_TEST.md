@@ -306,4 +306,9 @@ Selama jalan, gerakkan stick dan tekan tombol supaya report mengalir. Tempel bar
 
 | Tanggal | Skenario | USB/BT | count | p50 (µs) | p99 (µs) | max (µs) | Catatan |
 |---|---|---|---|---|---|---|---|
-| | | | | | | | |
+| 8 Des 2026 | rumble (run 1) | USB | 18.355 report, 15 jendela | 15 sampai 75 | 35 sampai 245 | 488 | 0 ditolak, 0 pad error, 0 output ditolak. Jendela terburuk: p50 75, p99 245, max 417 (07:11:48). Penyebab naik-turunnya belum diketahui (beban PC lain? rumble aktif?), tidak dikaitkan ke apa pun. |
+| 8 Des 2026 | idle | USB | 4.806 report, 4 jendela | 15 sampai 20 | 50 sampai 115 | 140 | 0 ditolak. |
+| 8 Des 2026 | rumble (run 2) | USB | 4.952 report, 4 jendela | 15 sampai 20 | 55 sampai 130 | 185 | 0 ditolak. |
+| 8 Des 2026 | lightbar | USB | 575 report, 1 jendela | 15 | 50 | 74 | Run hanya ±4,6 detik (satu jendela parsial), kurang dari 30 detik yang diminta: bukan baseline yang layak. |
+
+Semua baris: build **debug** (`cargo run` tanpa `--release`), laju report USB ±125/s (1.250 per 10 detik). Hanya USB; Bluetooth belum diukur. Hanya span "HID read selesai → submit ke ViGEmBus" yang diukur. Waktu penulisan output report (rumble/lightbar) **tidak** masuk span itu, jadi angka ini belum menjawab hipotesis M4b (penulisan output menahan pembacaan berikutnya).

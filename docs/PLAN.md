@@ -233,13 +233,13 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 ### M4 — `ds4-map` + `vpad` + pipeline headless · M · dites oleh: agent + Afza
 - [x] `ds4-map`: mapping default §5, konversi axis, deadzone radial, remap, rumble scale
 - [x] Trait `Backend` / `VirtualPad` + `NullBackend` (merekam state untuk test)
-- [ ] `ViGEmBackend` pakai `vigem-client` (feature `unstable_xtarget_notification` untuk rumble)
-- [ ] Session thread: read → parse → map → update; feedback rumble → output report
-- [ ] Metrik latency: min/p50/p99/max tiap 10 detik ke log debug, dengan label skenario (idle, rumble terus-menerus, lightbar berubah) dan transport (USB/BT). Ini baseline untuk M4b
-- [ ] `ds4ctl run` (headless, Ctrl+C keluar bersih)
+- [x] `ViGEmBackend` pakai `vigem-client` (feature `unstable_xtarget_notification` untuk rumble)
+- [x] Session thread: read → parse → map → update; feedback rumble → output report
+- [x] Metrik latency: min/p50/p99/max tiap 10 detik ke log debug, dengan label skenario (idle, rumble terus-menerus, lightbar berubah) dan transport (USB/BT). Ini baseline untuk M4b
+- [x] `ds4ctl run` (headless, Ctrl+C keluar bersih)
 - [ ] Afza: tes di `joy.cpl` + 1 game XInput + rumble
 - **Selesai kalau:** game mengenali controller Xbox 360; latency sesuai PRD §7.
-- Status 8 Des 2026 (fase A selesai, fase B menunggu Afza): `ds4-map` (27 unit test + 4 test fixture BT asli), `vpad` (`NullBackend`, `ViGEmBackend`, 5 test), `app-core` session (`run`, histogram latency 5 µs, 20 test termasuk replay fixture BT ke `NullBackend`), dan `ds4ctl run` sudah ada. `fmt`, `clippy -D warnings`, `test --workspace` dan `cargo deny` lulus. **Belum dicentang** karena butuh hardware: `ViGEmBackend` (ViGEmBus belum terpasang, hanya jalur "bus tidak ada" yang dites), session + rumble nyata, metrik latency (angka asli), `ds4ctl run` (belum dijalankan di controller), dan tes `joy.cpl`/game. Langkah untuk Afza: `docs/HARDWARE_TEST.md` Tes 10 sampai 13. Penyimpangan dari sketsa: rumble lewat `FeedbackMailbox` (atomic), bukan channel; lihat `docs/adr/0004-rumble-mailbox.md`. `crossbeam-channel` ditunda ke M5 (belum ada pemakainya). `map()` menerima `BasicState` (bukan `InputState`) supaya report minimal ikut lewat jalur yang sama.
+- Status 8 Des 2026: fase A selesai (kode + test, `fmt`/`clippy`/`test`/`cargo deny` lulus). **Fase B sebagian, USB saja** (ViGEmBus v1.22.0 terpasang, DS4 v2): `joy.cpl` menampilkan Xbox 360 dan semua tombol/D-pad/stick/trigger benar, rumble jalan dan berhenti, Ctrl+C bersih (laporan Afza); `ds4ctl run` stabil 18.355 report tanpa error. Latency USB (build debug, span read→submit): p50 15 sampai 75 µs, p99 35 sampai 245 µs, max 488 µs, jauh di bawah target PRD §7 (p50 < 0,5 ms, p99 < 2 ms); detail di HARDWARE_TEST Tes 13. Dicentang: `ViGEmBackend`, session thread, metrik, `ds4ctl run`. **Belum dicentang:** "Afza: joy.cpl + 1 game XInput + rumble" (belum disebut game atau tester yang dipakai) dan "Selesai kalau" (Bluetooth belum dites di Tes 11/12/13, skenario lightbar baru ±4,6 detik). Catatan untuk M4b: span yang diukur tidak memuat waktu tulis output, jadi baseline M4b perlu mengukur itu juga. Penyimpangan dari sketsa: rumble lewat `FeedbackMailbox` (atomic), bukan channel; lihat `docs/adr/0004-rumble-mailbox.md`. `crossbeam-channel` ditunda ke M5. `map()` menerima `BasicState` supaya report minimal ikut lewat jalur yang sama.
 
 ### M4b — Mode latensi rendah · M · dites oleh: agent + Afza
 > Prasyarat: M3 (BT jalan) dan M4 (pipeline + metrik). Satu sesi sendiri, jangan digabung dengan M5.
