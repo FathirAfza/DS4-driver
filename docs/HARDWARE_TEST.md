@@ -280,7 +280,7 @@ Lakukan di USB dan di Bluetooth. Controller yang dipakai Afza belum pernah dites
 
 | Tanggal | USB/BT | Hasil | Catatan |
 |---|---|---|---|
-| 8 Des 2026 | belum dicatat | Sebagian | Controller "Xbox 360" muncul di `joy.cpl` (dilaporkan Afza). Tombol, D-pad (diagonal), stick, trigger, perilaku Ctrl+C, dan USB vs BT **belum dilaporkan**. |
+| 8 Des 2026 | USB | Lulus (laporan Afza) | Controller "Xbox 360" muncul di `joy.cpl`. Afza melaporkan "semua benar": tombol, D-pad termasuk diagonal, stick (arah Y), trigger, dan Ctrl+C. Baris `stopped: ...` tidak ditempel. **Bluetooth belum dites di Tes 11.** |
 
 ## Tes 12. Rumble dari game (M4)
 
