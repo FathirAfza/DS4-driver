@@ -434,10 +434,10 @@ Temuan dari pengetesan ini: berkas config yang disimpan editor dengan BOM UTF-8 
 
 Satu kejadian tak terjelaskan: sekali dari lima peluncuran jendela pengaturan, prosesnya hilang dalam ±2 detik tanpa jejak crash (tidak ada peristiwa Application Error, tidak ada log panic). Peluncuran ulang 4 kali berikutnya stabil. Kemungkinan jendela ditutup manual; belum terbukti.
 
-Sisa untuk Afza: langkah 4 (Bluetooth), tombol dan stick di `joy.cpl`, rumble setelah Reload config (`rumble_strength = 0.3`), dan lightbar kembali biru setelah Exit.
+Sisa untuk Afza (sudah dikerjakan, lihat baris terakhir tabel): langkah 4 (Bluetooth), tombol dan stick di `joy.cpl`, rumble setelah Reload config (`rumble_strength = 0.3`), dan lightbar kembali biru setelah Exit.
 
 | Tanggal | Langkah | Hasil | Catatan |
 |---|---|---|---|
 | 8 Des 2026 | 1, 3, 7, 8 | lulus (agent) | Lihat tabel di atas. |
 | 8 Des 2026 | 2, 5, 6 | sebagian (agent) | Sisa butuh tangan Afza. |
-| | 4 dan sisa | | |
+| 8 Des 2026 | 2 (tombol dan stick di `joy.cpl`), 4 (Bluetooth lewat tray), 5 (rumble setelah Reload config), 6 (lightbar kembali biru setelah Exit) | lulus (laporan Afza) | Afza menjawab "semua lulus" tanpa angka tambahan; tidak ada log atau catatan rinci. |
