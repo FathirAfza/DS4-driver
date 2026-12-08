@@ -139,3 +139,103 @@ fn bt_calibration_capture_has_a_valid_feature_crc() {
     let stored = u32::from_le_bytes([report[37], report[38], report[39], report[40]]);
     assert_eq!(ds4_proto::crc32_with_seed(0xA3, &report[..37]), stored);
 }
+
+/// Parses a Bluetooth capture. A report may fail its CRC right after
+/// activation (seen in 4 of 6 captures, at most one per capture); those are
+/// skipped here, anything else rejected fails the test.
+fn bt_states(name: &str, expected: usize) -> Vec<InputState> {
+    let reports = load(name);
+    assert_eq!(reports.len(), expected, "{name}: report count");
+    let mut states = Vec::new();
+    let mut rejected = 0;
+    for (i, report) in reports.iter().enumerate() {
+        match parse_input(report, Transport::Bluetooth) {
+            Ok(Parsed::Full(state)) => states.push(state),
+            Err(ds4_proto::ParseError::BadCrc { .. }) if i < 20 => rejected += 1,
+            other => panic!("{name}: report {i}: unexpected {other:?}"),
+        }
+    }
+    assert!(rejected <= 2, "{name}: {rejected} early CRC failures");
+    states
+}
+
+#[test]
+fn bt_buttons_capture_covers_every_button_and_the_dpad() {
+    let states = bt_states("bt_buttons.hex", 3000);
+    let seen = |b: Buttons| states.iter().any(|s| s.basic.buttons.contains(b));
+    for (name, button) in [
+        ("square", Buttons::SQUARE),
+        ("cross", Buttons::CROSS),
+        ("circle", Buttons::CIRCLE),
+        ("triangle", Buttons::TRIANGLE),
+        ("l1", Buttons::L1),
+        ("r1", Buttons::R1),
+        ("l2", Buttons::L2),
+        ("r2", Buttons::R2),
+        ("share", Buttons::SHARE),
+        ("options", Buttons::OPTIONS),
+        ("l3", Buttons::L3),
+        ("r3", Buttons::R3),
+        ("ps", Buttons::PS),
+        ("touchpad", Buttons::TOUCHPAD),
+    ] {
+        assert!(seen(button), "{name} never appeared in the capture");
+    }
+    for (name, dir) in [
+        ("up", Dpad::North),
+        ("right", Dpad::East),
+        ("down", Dpad::South),
+        ("left", Dpad::West),
+        ("neutral", Dpad::Neutral),
+    ] {
+        assert!(
+            states.iter().any(|s| s.basic.dpad == dir),
+            "dpad {name} never appeared"
+        );
+    }
+}
+
+#[test]
+fn bt_sticks_capture_sweeps_every_axis() {
+    let states = bt_states("bt_sticks.hex", 1182);
+    for (name, pick) in [
+        ("lx", (|s: &InputState| s.basic.lx) as fn(&InputState) -> u8),
+        ("ly", |s| s.basic.ly),
+        ("rx", |s| s.basic.rx),
+        ("ry", |s| s.basic.ry),
+    ] {
+        let min = states.iter().map(pick).min().expect("states");
+        let max = states.iter().map(pick).max().expect("states");
+        assert!(min <= 5 && max >= 250, "{name} only reached {min}..={max}");
+    }
+}
+
+#[test]
+fn bt_triggers_capture_reaches_full_pull_with_a_gradient() {
+    let states = bt_states("bt_triggers.hex", 3000);
+    for (name, pick) in [
+        ("l2", (|s: &InputState| s.basic.l2) as fn(&InputState) -> u8),
+        ("r2", |s| s.basic.r2),
+    ] {
+        let values: std::collections::BTreeSet<u8> = states.iter().map(pick).collect();
+        assert_eq!(values.first(), Some(&0), "{name} never rested at 0");
+        assert_eq!(values.last(), Some(&255), "{name} never reached 255");
+        assert!(values.len() > 50, "{name} had only {} levels", values.len());
+    }
+}
+
+#[test]
+fn bt_touch_capture_tracks_one_and_two_fingers_inside_the_pad() {
+    let states = bt_states("bt_touch.hex", 3000);
+    let points: Vec<_> = states.iter().flat_map(|s| s.touch.iter()).collect();
+    assert!(points.iter().any(|p| p.active), "no finger ever touched");
+    for p in points.iter().filter(|p| p.active) {
+        // DS4 touchpad is 1920 x 942 (RESEARCH §6).
+        assert!(p.x < 1920 && p.y < 942, "finger outside the pad: {p:?}");
+    }
+    // Two fingers at once means two active points in the same report.
+    let two = states
+        .iter()
+        .any(|s| s.touch.iter().filter(|p| p.active).count() >= 2);
+    assert!(two, "two-finger touch never appeared");
+}

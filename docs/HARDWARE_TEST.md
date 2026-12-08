@@ -225,3 +225,15 @@ Catatan: controller yang sudah masuk mode penuh tetap penuh sampai putus, jadi r
 | `HidD_SetOutputReport` 78 B | Ditolak (error 87) | `write` sudah cukup, fallback tidak berguna untuk report ini. |
 
 Catatan: pada tes pertama (urutan merah, hijau, biru, rumble) lightbar terlihat biru terus. Penyebabnya belum terbukti. Kandidat: controller mendekati auto-off, dan `rumble` mengirim `0,0,64` (biru redup) sebagai warna idle sehingga menimpa warna sebelumnya. Controller juga sempat mati sendiri karena lama tidak dipakai; hasil probe saat itu tidak dipakai. Variasi flag `0xF7` dan `0x07` tidak perlu dipakai, `0x03` cukup.
+
+### Tes 8 (fixture Bluetooth), 8 Des 2026
+
+| Capture | Hasil | Catatan |
+|---|---|---|
+| `bt_sticks` (1.182) | Lulus | Keempat sumbu menyapu 0..255. |
+| `bt_buttons` (3.000) | Lulus | Semua 14 tombol, D-pad empat arah utama dan netral. Diagonal D-pad tidak ditekan. Capture pertama kosong (tidak ada tombol tertekan) dan dibuang. |
+| `bt_triggers` (3.000) | Lulus | L2 dan R2 dari 0 ke 255 dengan gradasi (sekitar 116 level). Capture pertama kosong dan dibuang. |
+| `bt_touch` (3.000) | Lulus | Satu dan dua jari, koordinat di dalam 1920 x 942, klik touchpad terlihat. Capture pertama hampir kosong dan dibuang. |
+
+Satu report awal per capture kadang gagal CRC (4 dari 6 capture, paling banyak satu). Test mengizinkannya hanya di 20 report pertama.
+Reconnect 20x (Tes 9) **belum dijalankan**, jadi M3 belum dicentang.
