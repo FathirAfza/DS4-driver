@@ -31,8 +31,15 @@ pub const BT_OUTPUT_ID: u8 = 0x11;
 /// Size of a Bluetooth output report.
 pub const BT_OUTPUT_LEN: usize = 78;
 /// `hw_control` for Bluetooth output: HID + CRC flags. The low 6 bits carry the
-/// report interval in SDL; M1 leaves them at zero (see PRD D7 / M4b).
+/// report interval in SDL (`0xC0 | report_interval`); this is the value with
+/// the interval left at zero, which is what DS4Tray sends unless told otherwise.
 pub const BT_HW_CONTROL: u8 = 0xC0;
+/// Report interval values that SDL (zlib, `SDL_hidapi_ps4.c`, read 8 Dec 2026)
+/// accepts for `hw_control = 0xC0 | interval`: its default is 4 and its sensor
+/// rate is `1000 / interval`, so the unit looks like milliseconds. `0` is "do
+/// not set an interval" (our default). **Not verified on a controller yet**
+/// (PRD D7): the effect is measured with `ds4ctl rate` before anything uses it.
+pub const BT_INTERVALS: [u8; 4] = [0, 1, 2, 4];
 
 /// `valid_flag0`: rumble motors are applied.
 pub const FLAG_MOTOR: u8 = 0x01;

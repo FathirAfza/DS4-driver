@@ -278,6 +278,11 @@ pub struct OutputState {
     pub blink_on: u8,
     /// Lightbar blink: off time.
     pub blink_off: u8,
+    /// Bluetooth only: report interval put in the low bits of `hw_control`
+    /// (`0xC0 | interval`). Only `0`, `1`, `2` and `4` ([`crate::consts::BT_INTERVALS`])
+    /// are sent; any other value counts as `0`. Unverified on hardware, so
+    /// nothing sets it outside the `ds4ctl rate` experiment (PRD D7).
+    pub bt_interval: u8,
 }
 
 #[cfg(test)]

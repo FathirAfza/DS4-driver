@@ -8,11 +8,14 @@
 //! [4]=valid_flag1 [5]=reserved [6]=motor_right [7]=motor_left [8..11]=RGB [11]=blink_on
 //! [12]=blink_off`, zeros, then a CRC32 (seed `0xA2`) at `[74..78]`, little endian.
 //!
+//! `hw_control` is `0xC0 | interval`; the interval bits are `0` unless
+//! `OutputState::bt_interval` asks for 1, 2 or 4 (SDL, not verified on hardware).
+//!
 //! `motor_right` is the small, light motor and `motor_left` the large, heavy one.
 
 use crate::consts::{
-    BT_HW_CONTROL, BT_OUTPUT_ID, BT_OUTPUT_LEN, CRC_SEED_OUTPUT, FLAG_BLINK, FLAG_LED, FLAG_MOTOR,
-    USB_OUTPUT_ID, USB_OUTPUT_LEN,
+    BT_HW_CONTROL, BT_INTERVALS, BT_OUTPUT_ID, BT_OUTPUT_LEN, CRC_SEED_OUTPUT, FLAG_BLINK,
+    FLAG_LED, FLAG_MOTOR, USB_OUTPUT_ID, USB_OUTPUT_LEN,
 };
 use crate::crc::crc32_with_seed;
 use crate::types::{OutputState, Transport};
@@ -46,7 +49,7 @@ pub fn build_output(
         }
         Transport::Bluetooth => {
             buf[0] = BT_OUTPUT_ID;
-            buf[1] = BT_HW_CONTROL;
+            buf[1] = BT_HW_CONTROL | bt_interval_bits(out.bt_interval);
             buf[3] = flags;
             write_effects(&mut buf[6..13], *out);
             let crc_at = BT_OUTPUT_LEN - 4;
@@ -54,6 +57,16 @@ pub fn build_output(
             buf[crc_at..].copy_from_slice(&crc.to_le_bytes());
             BT_OUTPUT_LEN
         }
+    }
+}
+
+/// The interval bits for `hw_control`: the value itself when SDL accepts it,
+/// otherwise `0`. Never touches the two flag bits.
+fn bt_interval_bits(interval: u8) -> u8 {
+    if BT_INTERVALS.contains(&interval) {
+        interval
+    } else {
+        0
     }
 }
 
@@ -80,6 +93,7 @@ mod tests {
             led: Rgb { r: 1, g: 2, b: 3 },
             blink_on: 4,
             blink_off: 5,
+            bt_interval: 0,
         }
     }
 
@@ -156,6 +170,64 @@ mod tests {
             build_output(&blinking, Transport::Usb, &mut buf);
             assert_eq!(buf[1], 0x07, "on={on} off={off}");
         }
+    }
+
+    /// Reference for `hw_control`: SDL builds it as `0xC0 | report_interval`.
+    fn hw_control(interval: u8) -> u8 {
+        let mut buf = [0u8; 78];
+        let out = OutputState {
+            bt_interval: interval,
+            ..sample()
+        };
+        build_output(&out, Transport::Bluetooth, &mut buf);
+        buf[1]
+    }
+
+    #[test]
+    fn bluetooth_interval_goes_into_the_low_bits_of_hw_control() {
+        assert_eq!(hw_control(0), 0xC0, "default is unchanged");
+        assert_eq!(hw_control(1), 0xC1);
+        assert_eq!(hw_control(2), 0xC2);
+        assert_eq!(hw_control(4), 0xC4);
+    }
+
+    #[test]
+    fn other_interval_values_fall_back_to_zero_and_never_touch_the_flags() {
+        for bad in [3, 5, 6, 8, 0x3F, 0x40, 0x80, 0xC0, 0xFF] {
+            assert_eq!(hw_control(bad), 0xC0, "interval {bad:#x}");
+        }
+    }
+
+    #[test]
+    fn bluetooth_crc_covers_the_interval_and_usb_ignores_it() {
+        let mut with = [0u8; 78];
+        let mut without = [0u8; 78];
+        let out = OutputState {
+            bt_interval: 4,
+            ..sample()
+        };
+        build_output(&out, Transport::Bluetooth, &mut with);
+        build_output(&sample(), Transport::Bluetooth, &mut without);
+        assert_ne!(with[74..78], without[74..78], "CRC covers hw_control");
+        // Same independent CRC as above.
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in std::iter::once(&0xA2u8).chain(&with[..74]) {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        assert_eq!(with[74..78], (!crc).to_le_bytes());
+
+        let mut usb_a = [0u8; 78];
+        let mut usb_b = [0u8; 78];
+        build_output(&out, Transport::Usb, &mut usb_a);
+        build_output(&sample(), Transport::Usb, &mut usb_b);
+        assert_eq!(usb_a, usb_b);
     }
 
     #[test]

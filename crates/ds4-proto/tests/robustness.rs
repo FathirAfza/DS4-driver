@@ -48,14 +48,16 @@ proptest! {
     fn built_output_has_expected_length_and_crc(
         large in any::<u8>(), small in any::<u8>(),
         r in any::<u8>(), g in any::<u8>(), b in any::<u8>(),
-        on in any::<u8>(), off in any::<u8>(),
+        on in any::<u8>(), off in any::<u8>(), interval in any::<u8>(),
     ) {
-        let out = OutputState { motor_large: large, motor_small: small, led: Rgb { r, g, b }, blink_on: on, blink_off: off };
+        let out = OutputState { motor_large: large, motor_small: small, led: Rgb { r, g, b }, blink_on: on, blink_off: off, bt_interval: interval };
         let mut buf = [0u8; 78];
         prop_assert_eq!(build_output(&out, Transport::Usb, &mut buf), 32);
         prop_assert_eq!(buf[0], 0x05);
         prop_assert_eq!(build_output(&out, Transport::Bluetooth, &mut buf), 78);
         prop_assert_eq!(buf[0], 0x11);
+        prop_assert_eq!(buf[1] & 0xC0, 0xC0, "HID + CRC flags are always set");
+        prop_assert!([0xC0, 0xC1, 0xC2, 0xC4].contains(&buf[1]));
         let stored = u32::from_le_bytes([buf[74], buf[75], buf[76], buf[77]]);
         prop_assert_eq!(stored, crc32_with_seed(0xA2, &buf[..74]));
     }

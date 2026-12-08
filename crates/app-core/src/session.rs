@@ -293,6 +293,7 @@ pub fn run<IO: ReportIo>(
             led: controls.led(),
             blink_on: 0,
             blink_off: 0,
+            bt_interval: 0,
         };
         output.sync(io, desired, Instant::now());
     };
