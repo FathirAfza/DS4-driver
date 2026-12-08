@@ -251,3 +251,59 @@ DS4 v2 `054c:09cc`, Bluetooth, dijalankan Afza: `ds4ctl watch --cycles 20`.
 | Report ditolak | 0 di semua sesi |
 
 Sesi #14: pembacaan feature `0x02` dan `0x05` gagal dengan `os error 170` (resource in use), sehingga controller tidak masuk mode penuh dan tetap kirim report minimal. Sesi #2 juga kena error yang sama di `0x02`, tapi `0x05` berhasil dan mode tetap penuh. Jadi satu pembacaan feature yang sukses sudah cukup (dua data, belum bukti kuat). Perbaikan: coba ulang saat sibuk, ulangi aktivasi sekali. Belum teruji pada kasus sibuk yang asli.
+
+## Tes 10. Pasang ViGEmBus (M4, butuh admin, dikerjakan Afza)
+
+Agent tidak boleh menjalankan installer ini. Sampai bagian ini selesai, `ds4ctl run` berhenti dengan pesan "ViGEmBus is not installed" (itu perilaku yang benar).
+
+1. Unduh installer **ViGEmBus v1.22.0** dari halaman Releases resmi `nefarius/ViGEmBus` (jangan dari situs lain). Proyeknya sudah pensiun, tapi rilis terakhir itu yang dipakai.
+2. Jalankan installer sebagai Administrator. Reboot kalau diminta.
+3. Cek di PowerShell biasa (tanpa admin): `Get-Service ViGEmBus`. Harapan: Status `Running`.
+
+| Tanggal | Windows | Hasil | Catatan |
+|---|---|---|---|
+| | | | |
+
+## Tes 11. Controller Xbox virtual di `joy.cpl` (M4)
+
+```
+cargo run -p ds4ctl -- run
+```
+
+Biarkan jalan. Tekan `Win+R`, ketik `joy.cpl`. Harapan: muncul **"Controller (Xbox 360 for Windows)"** (selain DS4 aslinya, itu normal sampai HidHide di M6). Pilih yang Xbox 360, klik Properties.
+
+Cek satu per satu dan catat yang salah: tombol A/B/X/Y (Cross/Circle/Square/Triangle), LB/RB (L1/R1), Back (Share), Start (Options), klik stick kiri dan kanan, **D-pad empat arah dan diagonal** (diagonal belum pernah direkam di fixture), stick kiri dan kanan (atas di DS4 harus atas di Xbox), LT/RT (analog penuh), tombol PS (Guide, mungkin tidak tampil di `joy.cpl`). Klik touchpad tidak boleh menekan apa pun.
+
+Ctrl+C di jendela terminal: controller Xbox harus hilang dari `joy.cpl`, lightbar DS4 kembali biru redup, getaran berhenti.
+
+Lakukan di USB dan di Bluetooth. Controller yang dipakai Afza belum pernah dites USB untuk tombol (M2), jadi catat bila USB berbeda dari BT.
+
+| Tanggal | USB/BT | Hasil | Catatan |
+|---|---|---|---|
+| | | | |
+
+## Tes 12. Rumble dari game (M4)
+
+Dengan `ds4ctl run` jalan, buka satu game XInput, atau halaman gamepad tester di browser yang punya tombol vibration (cari "gamepad tester vibration"; pilih controller Xbox 360, bukan DS4 aslinya).
+
+Harapan: DS4 bergetar saat game meminta, berhenti saat game berhenti. Motor besar (getaran berat) dan kecil (halus) bisa dibedakan bila game/tester memisahkan keduanya. Catat apakah getaran sempat **nyangkut** (tidak berhenti setelah game berhenti).
+
+| Tanggal | USB/BT | Game / tester | Hasil | Catatan |
+|---|---|---|---|---|
+| | | | | |
+
+## Tes 13. Baseline latency (M4, bahan M4b)
+
+Tiap skenario jalan 30 detik atau lebih (satu baris statistik muncul tiap 10 detik di stderr). Jalankan di **USB dan BT**:
+
+```
+cargo run -p ds4ctl -- run --scenario idle
+cargo run -p ds4ctl -- run --scenario rumble     # sambil game/tester merumble terus
+cargo run -p ds4ctl -- run --scenario lightbar   # ds4ctl mengganti warna 10x per detik
+```
+
+Selama jalan, gerakkan stick dan tekan tombol supaya report mengalir. Tempel baris yang berbunyi `latency (HID read done -> submitted to backend)` ke agent (kolom `scenario`, `transport`, `count`, `min_us`, `p50_us`, `p99_us`, `max_us`). Yang diukur hanya dari selesai membaca HID sampai state dikirim ke ViGEmBus; radio Bluetooth, polling USB, dan ViGEmBus sendiri tidak diukur. Target PRD §7: p50 < 0,5 ms dan p99 < 2 ms. Angka di atas target bukan kegagalan M4, itu bahan M4b.
+
+| Tanggal | Skenario | USB/BT | count | p50 (µs) | p99 (µs) | max (µs) | Catatan |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |

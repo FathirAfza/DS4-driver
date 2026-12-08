@@ -231,14 +231,15 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - **Selesai kalau:** semua fitur M2 jalan juga lewat BT; 20× reconnect lancar.
 - Status 8 Des 2026: **selesai**, semua poin tercentang berdasarkan hasil hardware (DS4 v2 `054c:09cc`, Bluetooth). Aktivasi, CRC input `0xA1` dan feature `0xA3`, output `0x11` via `write`, lightbar, rumble, kalibrasi, dan fixture `bt_*` terbukti dan jadi test regresi. Reconnect 20x: 20 sesi tersambung, 0 gagal, 19 mode penuh. Satu sesi (#14) jatuh ke mode minimal karena pembacaan feature kena `os error 170` (resource in use); mode degradasi terbukti di hardware (2.183 report minimal terparse, 0 ditolak). Perbaikannya: coba ulang pembacaan feature saat sibuk, dan ulangi aktivasi sekali bila belum penuh. **Perbaikan itu belum teruji di kasus sibuk asli** (jarang, 2 dari 20 sesi); sanity BT normal lulus. Catatan: satu report awal kadang gagal CRC (4 dari 6 capture) dan dibuang; `HidD_SetOutputReport` ditolak Windows untuk report 78 B (fallback tidak berguna); `hw_control` tetap `0xC0` sampai M4b.
 ### M4 — `ds4-map` + `vpad` + pipeline headless · M · dites oleh: agent + Afza
-- [ ] `ds4-map`: mapping default §5, konversi axis, deadzone radial, remap, rumble scale
-- [ ] Trait `Backend` / `VirtualPad` + `NullBackend` (merekam state untuk test)
+- [x] `ds4-map`: mapping default §5, konversi axis, deadzone radial, remap, rumble scale
+- [x] Trait `Backend` / `VirtualPad` + `NullBackend` (merekam state untuk test)
 - [ ] `ViGEmBackend` pakai `vigem-client` (feature `unstable_xtarget_notification` untuk rumble)
 - [ ] Session thread: read → parse → map → update; feedback rumble → output report
 - [ ] Metrik latency: min/p50/p99/max tiap 10 detik ke log debug, dengan label skenario (idle, rumble terus-menerus, lightbar berubah) dan transport (USB/BT). Ini baseline untuk M4b
 - [ ] `ds4ctl run` (headless, Ctrl+C keluar bersih)
 - [ ] Afza: tes di `joy.cpl` + 1 game XInput + rumble
 - **Selesai kalau:** game mengenali controller Xbox 360; latency sesuai PRD §7.
+- Status 8 Des 2026 (fase A selesai, fase B menunggu Afza): `ds4-map` (27 unit test + 4 test fixture BT asli), `vpad` (`NullBackend`, `ViGEmBackend`, 5 test), `app-core` session (`run`, histogram latency 5 µs, 20 test termasuk replay fixture BT ke `NullBackend`), dan `ds4ctl run` sudah ada. `fmt`, `clippy -D warnings`, `test --workspace` dan `cargo deny` lulus. **Belum dicentang** karena butuh hardware: `ViGEmBackend` (ViGEmBus belum terpasang, hanya jalur "bus tidak ada" yang dites), session + rumble nyata, metrik latency (angka asli), `ds4ctl run` (belum dijalankan di controller), dan tes `joy.cpl`/game. Langkah untuk Afza: `docs/HARDWARE_TEST.md` Tes 10 sampai 13. Penyimpangan dari sketsa: rumble lewat `FeedbackMailbox` (atomic), bukan channel; lihat `docs/adr/0004-rumble-mailbox.md`. `crossbeam-channel` ditunda ke M5 (belum ada pemakainya). `map()` menerima `BasicState` (bukan `InputState`) supaya report minimal ikut lewat jalur yang sama.
 
 ### M4b — Mode latensi rendah · M · dites oleh: agent + Afza
 > Prasyarat: M3 (BT jalan) dan M4 (pipeline + metrik). Satu sesi sendiri, jangan digabung dengan M5.

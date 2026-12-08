@@ -112,7 +112,7 @@ pub fn run(
     let mailbox = FeedbackMailbox::new();
     let mut pad = backend.connect_pad(mailbox.clone()).map_err(|e| match e {
         VpadError::BusNotFound => anyhow!(
-            "ViGEmBus is not installed. Install ViGEmBus v1.22.0 (see docs/HARDWARE_TEST.md, test 6), \
+            "ViGEmBus is not installed. Install ViGEmBus v1.22.0 (see docs/HARDWARE_TEST.md, Tes 10), \
              or try `--backend null`"
         ),
         other => anyhow!(other),
