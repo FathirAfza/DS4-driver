@@ -1,1 +1,13 @@
-//! Controller manager, session threads and config shared by the apps.
+//! Session thread logic shared by the apps: read, parse, map, submit, rumble back.
+//!
+//! The hot path ([`session::run`]) allocates nothing per report, takes no
+//! contended lock and uses no async runtime (AGENTS.md). Threads, config and the
+//! controller manager arrive in later milestones.
+
+pub mod io;
+pub mod metrics;
+pub mod session;
+
+pub use io::{IoError, ReportIo};
+pub use metrics::{LatencySummary, LatencyWindow};
+pub use session::{Controls, Scenario, SessionConfig, SessionError, SessionReport, run};

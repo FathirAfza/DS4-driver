@@ -6,5 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+ds4-hid.workspace = true
+ds4-map.workspace = true
+ds4-proto.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+vpad.workspace = true
+
 [lints]
 workspace = true
