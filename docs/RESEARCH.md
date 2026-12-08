@@ -126,6 +126,7 @@ Fakta di bawah dicocokkan dari Linux `hid-playstation.c`, SDL, Chromium, dan Win
 - USB: ID `0x05`, 32 byte = `[0x05][common 10 B][21 B]`.
 - Bluetooth: ID `0x11`, 78 byte = `[0x11][hw_control][audio_control][common 10 B][61 B][CRC32 LE]`, dengan `hw_control = 0xC0` (flag HID + CRC).
 - `common` output: `valid_flag0, valid_flag1, reserved, motor_right, motor_left, led_r, led_g, led_b, blink_on, blink_off`. Bit `valid_flag0`: `0x01` motor, `0x02` LED, `0x04` blink.
+- `hw_control` (BT): `0xC0 | interval`. SDL (zlib, `SDL_hidapi_ps4.c`, dibaca 8 Des 2026) mengirim `data[1] = 0xC0 | report_interval` dengan komentar "Magic value HID + CRC, also sets update interval". Nilai yang diterima SDL hanya 1, 2, 4 (default 4); laju sensornya dihitung `1000 / interval`, jadi satuannya terlihat milidetik. **Belum terverifikasi di hardware kita** (PRD D7): kita mengirim `0xC0` (interval 0) dan mengukur ±184 report/s di BT. `ds4ctl rate` mengukur efek tiap nilai (`HARDWARE_TEST` Tes 15); sebelum hasilnya ada, tidak ada kode yang memakainya.
 - `motor_right` = motor kecil/lemah (frekuensi tinggi), `motor_left` = motor besar/kuat (frekuensi rendah). Dari notifikasi Xbox 360: `large_motor → motor_left`, `small_motor → motor_right`.
 
 ### Feature report

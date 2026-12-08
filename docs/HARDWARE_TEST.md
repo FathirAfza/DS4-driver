@@ -320,3 +320,44 @@ Selama jalan, gerakkan stick dan tekan tombol supaya report mengalir. Tempel bar
 Run Bluetooth: 12 sampai 22 detik, di bawah 30 detik yang diminta, tapi tiap skenario punya ≥1 jendela penuh.
 
 Semua baris: build **debug** (`cargo run` tanpa `--release`), laju report USB ±125/s (1.250 per 10 detik). USB dan Bluetooth. Hanya span "HID read selesai → submit ke ViGEmBus" yang diukur. Waktu penulisan output report (rumble/lightbar) **tidak** masuk span itu, jadi angka ini belum menjawab hipotesis M4b (penulisan output menahan pembacaan berikutnya).
+
+## Tes 14. Baseline M4b: durasi tulis output dan jeda antar report
+
+Tujuan: mengukur yang belum terukur di Tes 13. Span M4 berhenti sebelum output ditulis. Sekarang `ds4ctl run` juga mencatat berapa lama `write_output` berjalan dan seberapa rata jeda antar report, dipisah antara jeda biasa dan jeda setelah iterasi yang menulis. Durasi tulis = tambahan delay yang bisa dialami report berikutnya; jeda setelah tulis yang jadi lebih pendek menandakan report menumpuk.
+
+Jalankan di **USB** dan **Bluetooth**, tiap skenario **60 detik** (Ctrl+C setelah ≥5 baris statistik), sambil menggerakkan stick:
+
+```
+cargo run -p ds4ctl -- run --scenario idle
+cargo run -p ds4ctl -- run --scenario lightbar
+cargo run -p ds4ctl -- run --scenario stress
+cargo run -p ds4ctl -- run --scenario rumble     # tester: "Vibration, infinite" (konstan, jadi hanya 1 tulisan)
+```
+
+`stress` membuat rumble dan lightbar berubah tiap 2 ms, sehingga session menulis sesering batasnya (5 ms, ≤200 per detik). Controller akan bergetar dan berkedip: pegang longgar. Hentikan dengan Ctrl+C.
+
+Tempel semua baris: `latency (HID read done ...)`, `output writes (duration of write_output)`, dan `gaps between input reads` (ada dua jenis: `kind="plain"` dan `kind="after_write"`), plus baris `stopped: ...`.
+
+| Tanggal | Skenario | USB/BT | write p50/p99/max (µs) | gap plain p50/p99/max (µs) | gap after_write p50/p99/max (µs) | Catatan |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## Tes 15. Interval report Bluetooth (PRD D7)
+
+Hanya Bluetooth. Tiap nilai dijalankan terpisah, **dengan controller dimatikan dan dinyalakan di antaranya** (tahan PS ±10 detik sampai lightbar mati, lalu tekan PS sekali), supaya satu nilai tidak mewarisi nilai sebelumnya:
+
+```
+cargo run -p ds4ctl -- rate --interval 0
+cargo run -p ds4ctl -- rate --interval 4
+cargo run -p ds4ctl -- rate --interval 2
+cargo run -p ds4ctl -- rate --interval 1
+cargo run -p ds4ctl -- rate --interval 0
+```
+
+Gerakkan stick sedikit selama 10 detik tiap run. Nilai `0` diulang di akhir untuk melihat apakah urutan berpengaruh. Tempel seluruh output tiap run (baris `interval=... rate=...`, `read gap`, `sensor timestamp delta`, `frame counter skips`). Kalau controller putus atau lightbar mati di tengah run, **berhenti**, catat nilai yang dipakai, dan jangan lanjut ke nilai yang lebih kecil.
+
+Yang dicari: apakah `rate` dan `sensor timestamp delta` berubah mengikuti nilai, apakah stabil (`frame counter skips` rendah, 0 ditolak), dan apakah tombol dan stick masih benar. Perubahan laju saja belum cukup untuk memakainya; keputusan ada di ADR-0002.
+
+| Tanggal | Interval | rate (report/s) | gap p50/p99 (µs) | ts delta p50 | skips | ditolak | Catatan |
+|---|---|---|---|---|---|---|---|
+| | | | | | | | |
