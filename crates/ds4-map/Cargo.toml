@@ -6,5 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+ds4-proto.workspace = true
+
 [lints]
 workspace = true
