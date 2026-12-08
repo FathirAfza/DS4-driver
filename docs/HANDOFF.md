@@ -1,109 +1,92 @@
 # HANDOFF — DS4Tray
 
-> Catatan serah-terima antar sesi. Diperbarui 8 Desember 2026 (setelah M4b). Bukan sumber kebenaran progres (itu `docs/PLAN.md`); ini konteks supaya sesi berikutnya tidak mulai dari nol. Perbarui atau hapus setiap kali tugasnya berganti.
+> Catatan serah-terima antar sesi. Diperbarui 8 Desember 2026, setelah M6. Bukan sumber kebenaran progres (itu `docs/PLAN.md` §7); ini konteks supaya sesi berikutnya tidak mulai dari nol. Tugas berikutnya: **M7, mulai dari rancangan di §6** (rencana dulu, tunggu OK Afza).
 
 ## 1. Posisi proyek
 
-- Repo `F:\Project\Dualshock 4 Drivers`, branch `main`, remote `https://github.com/FathirAfza/DS4-driver.git`. `gh` tidak terpasang: status CI dicek lewat API publik GitHub dengan `curl` (`/repos/FathirAfza/DS4-driver/actions/runs?head_sha=<sha>`).
-- Semua commit sudah di-push; CI #15 (commit `67179b8`, M4b) hijau (dilihat Afza lewat screenshot; API GitHub tanpa login dibatasi 60 permintaan/jam, jangan polling berulang: cek sekali saja atau minta Afza melihat `https://github.com/FathirAfza/DS4-driver/actions`).
-- **M0, M1, M3, M4, M4b selesai** dan tercentang di PLAN §7 berdasarkan bukti. M4b selesai dengan keputusan **"mode latensi rendah ditunda"** (ADR-0002, disetujui Afza). **M2 belum ditutup:** tinggal capture `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch` (butuh tangan Afza) dan konfirmasi rumble USB lewat `ds4ctl rumble`. **Tidak ada fixture USB yang boleh dikarang.** (Jalur USB sudah terbukti lewat `joy.cpl` dan tester browser di M4.)
-- Crate yang berisi kode: `ds4-proto`, `ds4-map` (mapping, deadzone, remap, rumble scale, `FeedbackMailbox`), `ds4-hid`, `vpad` (`NullBackend`, `ViGEmBackend`), `app-core` (session loop, histogram latency; belum ada ControllerManager/config), `apps/ds4ctl` (+ `run`). **Masih stub kosong:** `hidhide-client`, `apps/ds4tray`.
-- **ViGEmBus v1.22.0 terpasang** (Afza, 8 Des 2026; service `Running`, start type `System`). File installer yang sempat terekstrak ke root repo sudah dihapus. Jangan menaruh binary driver di repo.
+- Repo `F:\Project\Dualshock 4 Drivers`, branch `main`, remote `https://github.com/FathirAfza/DS4-driver.git`, semua commit sudah di-push (terakhir `cf81a42`). CI untuk `f8516da` (M5) hijau; untuk `cf81a42` belum terlihat saat dicek. `gh` tidak terpasang: cek CI **sekali** lewat `curl https://api.github.com/repos/FathirAfza/DS4-driver/actions/runs?head_sha=<sha>` (tanpa login dibatasi 60 permintaan per jam) atau minta Afza membuka halaman Actions.
+- Milestone (PLAN §7):
+  - **Selesai:** M0, M1, M3, M4, M4b (latensi rendah ditunda, ADR-0002), M5 (tray + jendela pengaturan; Tes 16), M6 (HidHide; Tes 17).
+  - **Sisa kecil yang menunggu Afza:** M2 (capture `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch` dan konfirmasi rumble USB; **jangan karang fixture**), M5 (aset ikon figcraft ke `assets/`; toast "ViGEmBus not installed" belum pernah terlihat), M6 (lihat di tester browser atau game SDL/Steam bahwa hanya Xbox 360 Controller yang tampil).
+- PC Afza: ViGEmBus v1.22.0 dan **HidHide v1.5.230** terpasang. Saklar global HidHide sudah dinyalakan Afza. Daftar blacklist HidHide hanya berisi entri DS4Tray (dikelola tray). Tray release (`target\release\ds4tray.exe`, tanpa admin) mungkin sedang jalan dengan DS4 tersembunyi.
 
-## 2. Fakta hardware yang sudah terbukti (DS4 v2, `054c:09cc`, 8 Des 2026)
+## 2. Arsitektur saat ini
 
-Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di Bluetooth. Original atau clone belum diketahui.
+| Bagian | Isi |
+|---|---|
+| `ds4-proto`, `ds4-map` | murni (parse/build report, CRC, mapping, deadzone, `Profile::remap`, rumble scale, `FeedbackMailbox`) |
+| `ds4-hid` | hidapi; `DeviceEntry::interface_path()` (jangan di-log) |
+| `vpad` | `Backend::{probe, connect_pad}`, `ViGEmBackend`, `NullBackend` |
+| `hidhide-client` | `contract` (IOCTL dari header HidHide MIT, MULTI_SZ, edit daftar; murni) + `win` (`Control`, `own_image_path`, `instance_id_from_interface`) |
+| `app-core::config` | TOML di `%APPDATA%\DS4Tray\config.toml`, simpan atomik, BOM dibuang, `Lightbar::{Battery, Color, Off}` + `color(percent)` |
+| `app-core::session` | loop baca → parse → map → submit; `Controls` (stop, LED, profil berversi, baterai/degraded atomik) |
+| `app-core::manager` | thread `ds4-manager`: pindai tiap 2 s, satu sesi, `Status`/`Notice` ke UI lewat `try_send` + `Waker`, `Command::{SetConfig, Shutdown}`, tulis `status.toml` (tiap perubahan + 10 s), `Hider` |
+| `app-core::hide` | ADR-0005: whitelist exe → session blacklist (tidak ada di v1.5.230) → cadangan blacklist permanen + `%LOCALAPPDATA%\DS4Tray\hidden.toml`; pemulihan saat start dan di panic hook; hanya entri milik DS4Tray yang dihapus |
+| `app-core::statusfile`, `win32` | `status.toml` untuk jendela; `SingleInstance` (mutex bernama) |
+| `apps/ds4tray` | winit 0.30 + tray-icon 0.28; ikon sementara digambar di `icons.rs`; menu: label, Hide original DS4 (HidHide), Restore DS4, Settings…, Open config, Reload config, Open log folder, Exit; toast `tauri-winrt-notification` (sumber tampil "Windows PowerShell" sampai ada installer) |
+| `apps/ds4tray-settings` | eframe 0.33 `glow`, proses terpisah (ADR-0003), font Segoe UI dari sistem, header controller dari `status.toml`; RAM ±86 sampai 103 MB saat terbuka |
+| `apps/ds4ctl` | CLI dev dan tes hardware |
 
-**USB**
-- Output `0x05` (32 B). `valid_flag0` harus `0x03` (motor + LED) agar lightbar menyala. `0x07` dengan waktu blink 0/0 dan `0xFF` membuat lightbar mati; `0x02` saja tidak menyala. Maka flag blink hanya diset kalau `blink_on`/`blink_off` tidak nol (`build_output`).
-- Input `0x01` 64 B. Fixture idle dan kalibrasi (`0x02`, 37 B) lolos test.
+ADR: 0001 ViGEm dulu, 0002 latensi rendah ditunda, 0003 jendela egui proses terpisah, 0004 mailbox rumble, 0005 HidHide session dulu.
 
-**Bluetooth**
-- Aktivasi (`Ds4Device::activate_bluetooth`): baca feature `0x02` lalu `0x05` (buffer 64 diterima Windows), kirim output `0x11`, tunggu report `0x11`. Mode penuh bertahan sampai putus. Satu pembacaan feature yang sukses sepertinya cukup (hanya dua data).
-- Report masuk `0x11` datang dengan buffer 128 B karena Windows mem-pad ke panjang report (CRC di byte 74..78 tetap di tempatnya). Parser butuh `len >= 78`.
-- CRC input seed `0xA1` terbukti (±99,8% lolos, 16.000+ report); CRC feature seed `0xA3` terbukti pada kalibrasi BT 41 B. Satu report awal kadang gagal CRC (4 dari 6 capture, indeks 1 dan 6, CRC tersimpan sama dengan CRC report tetangga): dibuang, bukan salah seed.
-- `hidapi::write` untuk output 78 B mengembalikan **547** (padded), bukan 78: cek "short write" hanya untuk `sent < len`. `HidD_SetOutputReport` untuk 78 B ditolak Windows (error 87), jadi fallback itu tidak berguna untuk report ini.
-- Pembacaan feature kadang gagal `os error 170` (resource in use) saat reconnect: sudah di-retry (5×100 ms) dan aktivasi diulang satu kali. Perbaikan ini belum teruji pada kasus sibuk yang asli.
-- Putus terlihat sebagai `os error 1167` (device not connected) atau 5 detik tanpa report. Controller mati sendiri kalau lama tanpa input (Afza sempat lupa menyalakannya lagi).
-- Lightbar dan rumble BT terbukti (flag `0x03`, RGB di `[8..11]`, motor di `[6]` kecil dan `[7]` besar). Warna bertahan setelah handle ditutup. Kecil vs besar belum dibedakan oleh Afza secara terpisah.
-- `hw_control` tetap `0xC0`; 6 bit bawah (interval) belum boleh disentuh sampai M4b dan ADR-0002.
-- Reconnect 20×: 20 sesi, 0 gagal, 19 mode penuh, 1 minimal. Waktu report pertama rata-rata 301 ms. Mode degradasi (report minimal `0x01`) terbukti di hardware.
+## 3. Fakta hardware yang terbukti (DS4 v2 `054c:09cc`, 8 Des 2026)
 
-
-**Hasil M4 (USB dan BT, build debug)**
-- `ds4ctl run` stabil (hingga 18.355 report, 0 pad error, 0 output ditolak). Latency span "HID read selesai → submit ke ViGEmBus": USB p50 15 sampai 75 µs, p99 29 sampai 245 µs, max 488 µs; BT p50 15 sampai 20 µs, p99 35 sampai 130 µs, max 370 µs. Laju report: USB ±125/s, BT ±184/s. Detail di `HARDWARE_TEST` Tes 13.
-- Span itu **tidak** memuat waktu tulis output (dihitung setelah `pad.update`), jadi hipotesis M4b ("tulis output menahan baca berikutnya") belum diuji. Baseline M4b perlu: durasi `write_output` per skenario dan jeda antar report (inter-arrival jitter).
-- Run latency yang ada pendek (12 sampai 150 detik). Skenario `rumble` belum tentu aktif selama run; catat kondisi nyata saat M4b.
-- Tester browser `hardwaretester.com/gamepad` melihat `Xbox 360 Controller` (VIBRATION Yes) dan DS4 asli; percobaan pertama di BT sempat tidak mendeteksi (penyebab tidak dicatat, kemungkinan fokus halaman). Rumble BT lewat jalur game → ViGEm lulus lewat tester itu. Game XInput sungguhan belum dicoba.
-- Diagonal D-pad belum pernah direkam sebagai fixture, tapi lolos di `joy.cpl` (laporan Afza).
-
-**Hasil M4b (build debug, `HARDWARE_TEST` Tes 14 dan 15)**
-- `write_output`: BT p50 ±0,2 ms, p99 ≤ 1 ms, max 0,97 ms; USB p50 ±1,95 ms, p99 ±2,24 ms, max 2,28 ms. Report USB datang tiap ±8 ms (jeda min ±7,4 ms), jadi tulisan (dimulai tepat setelah baca) selesai sebelum report berikutnya. Jeda setelah tulis sama dengan jeda biasa. Lonjakan jeda BT (p99 ±27 ms, report bergerombol) muncul juga saat `idle` tanpa tulisan: itu link BT/stack Windows, bukan app.
-- Bit interval BT (`hw_control = 0xC0 | 1/2/4`, dari SDL) **tidak mengubah laju** (±182 sampai 194/s, median delta timestamp sensor 709 untuk semua nilai); interval 1 sedikit lebih buruk. Tidak dipakai.
-- `OutputSync` hanya menulis saat `OutputState` berubah. Rumble konstan = 1 tulisan; `--scenario stress` (flip tiap 2 ms) menguji kasus terburuk.
-- Belum dijalankan: `stress` dan `idle` USB untuk Tes 14. Konfirmasi tertunda; jalankan di M8 bersama Tes 14 pada clone.
-
-## 3. API yang dipakai M5
-
-- `ds4-proto`: `parse_input`, `Parsed`, `BasicState`, `OutputState {motor_large, motor_small, led: Rgb, blink_on, blink_off}`, `build_output(&OutputState, Transport, &mut [u8;78]) -> usize`.
-- `ds4-map`: `map(&BasicState, &Profile) -> XState`, `Profile` (field publik, `remap`), `rumble_to_output(Feedback, &Profile) -> Motors{large, small}`, `FeedbackMailbox` (`post`/`latest`, satu `AtomicU32`).
-- `vpad`: `Backend::connect_pad(FeedbackMailbox)`, `VirtualPad::update(&XState)`, `NullBackend::{new, recording}` + `NullLog`, `ViGEmBackend` (`#[cfg(windows)]`). Thread notifikasi rumble milik `vigem-client`; `Drop` melepas pad lalu join thread maksimal 1 detik.
-- `app-core`: `session::run(io, transport, pad, feedback, controls, cfg) -> Result<SessionReport, SessionError>`; `ReportIo` (diimplementasi `Ds4Device`, dan fake di `tests/pipeline.rs`); `Controls` (stop + lightbar atomik); `SessionConfig` (read timeout 100 ms, `min_write_interval` 5 ms, silence 5 s, latency 10 s); `LatencyWindow` (histogram 5 µs, 0 sampai 10 ms).
-- Tulis output di `session::run` satu thread dengan loop baca (`OutputSync::sync` di akhir iterasi); sudah diukur dan dibiarkan (ADR-0002). `OutputTiming` (durasi tulis + jeda antar report) tetap aktif di log debug. `OutputState::bt_interval` (default 0) hanya dipakai `ds4ctl rate`.
-- `ds4-hid`: `Ds4Hid`, `Ds4Device::{transport, read_input, send_output, activate_bluetooth, ...}`; pola `open()`/`prepare()`/`idle_output()` di `apps/ds4ctl/src/commands.rs`; `apps/ds4ctl/src/run.rs` memakai semuanya.
-- Kalibrasi stick/IMU tidak dipakai.
+- **USB:** output `0x05` 32 B, `valid_flag0 = 0x03` (motor + LED); flag blink hanya kalau waktu blink tidak nol. Input `0x01` 64 B, report tiap ±8 ms.
+- **Bluetooth:** aktivasi baca feature `0x02` lalu `0x05`, kirim output `0x11`, tunggu `0x11`. Report masuk dipad Windows ke 128 B. CRC input seed `0xA1`, feature `0xA3`. `hidapi::write` 78 B mengembalikan 547. Feature read kadang `os error 170` saat reconnect (di-retry). Putus = `os error 1167` atau 5 s tanpa report.
+- **Latensi** (read selesai → submit ViGEm) p99 ≤ 245 µs; `write_output` BT p99 ≤ 1 ms, USB p99 ±2,24 ms; bit interval BT tidak berguna (ADR-0002, Tes 13 sampai 15).
+- **Baterai:** USB dengan kabel dilaporkan `charging` dan 95 sampai 100%; BT 95%. Aturan persen SDL dipakai.
+- **Tray (Tes 16):** startup ±0,1 sampai 0,3 s, RAM tray 16,5 MB working set (6,3 MB private). Exit 13 ms sampai 2,3 s (tidak konsisten). Cabut-colok USB: sesi berakhir ±2,7 s, pad terbentuk lagi.
+- **HidHide (Tes 17):** tanpa admin; v1.5.230 **tanpa** session blacklist (jatuh ke permanen); tersembunyi di BT dan USB (ID berbeda, keduanya dicatat); cabut-colok saat tersembunyi tetap tersambung (whitelist bekerja); kill paksa → DS4 tetap tersembunyi → start berikutnya melepas lalu menyembunyikan lagi.
 
 ## 4. Jebakan lingkungan
 
-- Shell Bash di sesi ini tidak punya `cargo` di PATH. Pakai PowerShell dengan `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"` (atau `export PATH` di Bash). Di PowerShell 5.1, `>` menulis UTF-16: pakai `--out`. Jangan campur sintaks Bash ke PowerShell.
-- Cargo 1.100.1 punya lint `unused_dependencies` yang gagal dengan `-D warnings`: tambahkan dependency antar-crate hanya saat benar-benar dipakai.
-- Clippy pedantic + `unwrap_used`/`expect_used`: helper di integration test tidak dikecualikan (pakai `unwrap_or_else(|e| panic!(..))`); struct ≤ 8 byte (mis. `OutputState`) harus dioper by value; `unnecessary_wraps`, `doc_markdown` (nama baru masuk `doc-valid-idents` di `clippy.toml`).
-- `cargo-deny` 0.22.3: allowlist MIT, Apache-2.0, BSD-2/3, Zlib, ISC, Unicode-3.0. MPL-2.0 sengaja tidak masuk: `directories` → `option-ext` (MPL-2.0), jadi hindari `directories`. Pilihan UI yang sudah dicek: `winit` 0.30.13 (stable; 0.31 masih beta) + `tray-icon` 0.28.
-- Terpin di M4: `vigem-client` 0.1.4 (+`winapi` 0.3), `tracing` 0.1, `tracing-subscriber` 0.3 (fmt saja), `ctrlc` 3.5; semuanya lolos `cargo deny`. `crossbeam-channel` 0.5.17 belum ditambahkan (belum ada pemakainya; masuk di M5).
-- Struct update `..Profile::default()` hanya jalan karena field `targets` dibuat publik. Jangan kembalikan jadi privat tanpa konstruktor.
-- Edit dokumen dengan skrip Python: cari anchor di **dalam** bagian yang dituju (jangan `s.index` global), pernah salah sasaran dan menimpa M2 sampai M4.
-
-- **Temuan riset M5 (8 Des 2026, proyek scratch di luar repo):** `cargo deny` memeriksa dua target (`deny.toml` `[graph] targets`: Windows dan Linux) dan menggabungkan edge dependency per target. Akibatnya `tray-icon` 0.28 menyeret dependency khusus Linux ke graph Linux walau dipasang di bawah `[target.'cfg(windows)'.dependencies]`: `option-ext` (MPL-2.0, via `dirs`) dan `target-lexicon` (`Apache-2.0 WITH LLVM-exception`, via gtk/system-deps) ditolak. Dengan `targets` hanya Windows atau hanya Linux, lisensinya lulus ("licenses ok"). Jalan keluar yang disarankan: `targets` hanya `x86_64-pc-windows-msvc` (app dikirim untuk Windows; crate portable tidak punya dependency khusus Linux). Alternatif: izinkan dua lisensi itu lewat `exceptions` per crate (MPL-2.0 sengaja belum diizinkan).
-- Set dependency M5 (winit 0.30, tray-icon 0.28, serde, toml 1, tracing-appender 0.2, tauri-winrt-notification 0.8, windows-sys 0.61, crossbeam-channel 0.5) lolos lisensi dengan target Windows saja. `tray-icon` 0.28 dan `muda` 0.22 butuh Rust 1.92; workspace `rust-version = "1.85"` membuat cargo memilih `tray-icon` 0.24.2. Toolchain terpasang 1.100.1, jadi menaikkan `rust-version` ke 1.92 aman.
-- Kandidat GUI jendela pengaturan (hasil `cargo deny`, bukan ukuran RAM): **eframe/egui** gagal tanpa pengecualian: `epaint_default_fonts` (font OFL-1.1 dan Ubuntu Font License), `clipboard-win` dan `error-code` (BSL-1.0); **Slint** berlisensi `GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR ...`, tidak lolos kebijakan; **native-windows-gui**: `stretch` 0.3.2 tanpa metadata lisensi. Win32 murni lewat `windows-sys` tidak menambah lisensi baru tapi butuh banyak `unsafe` dan picker warna M7 digambar sendiri. Keputusan di ADR-0003 setelah ukur RAM dan waktu buka.
-- eframe menjalankan event loop sendiri. Jendela di dalam proses tray butuh `winit` `with_any_thread(true)` di thread terpisah, atau jendela sebagai proses terpisah (RAM habis total saat ditutup). Ini bagian ADR-0003.
+- **Shell agent di PC Afza jalan sebagai admin.** Program yang dijalankan dari shell ikut admin. Untuk menguji "tanpa admin", jalankan lewat `explorer.exe "F:\Project\Dualshock 4 Drivers\target\release\ds4tray.exe"` lalu cek token proses (`OpenProcessToken` + `TokenElevation`, contoh di riwayat Tes 17).
+- `cargo` tidak ada di PATH Bash: pakai PowerShell dengan `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"`. PowerShell 5.1: `>` menulis UTF-16, `Set-Content -Encoding utf8` menambah BOM (pakai `[IO.File]::WriteAllText` dengan `UTF8Encoding $false`). Commit message multi-baris lewat Bash heredoc, bukan here-string PowerShell.
+- `git push` pertama kali bisa tampak menggantung (credential helper): jalankan `GIT_TERMINAL_PROMPT=0 timeout 120 git push origin main` lalu cek `git ls-remote origin main`.
+- Lint yang sering kena (clippy pedantic, MSRV 1.92): `manual_is_multiple_of`, `chunks_exact_to_as_chunks` (pakai `as_chunks::<N>()`), `format_push_string`, `doc_markdown` (backtick nama seperti `MULTI_SZ`), `semicolon_if_nothing_returned`, `type_complexity`, `struct_excessive_bools`, `redundant_closure_for_method_calls`, `box_default`, assert kosong pakai `assert_eq!(x, Vec::<T>::new())`. Lint `unused_workspace_dependencies`: tambahkan dependency workspace hanya saat dipakai.
+- Python untuk edit dokumen: pakai string raw (`r"""..."""`) kalau ada backslash, dan cari anchor di dalam bagian yang dituju.
+- `deny.toml`: target hanya Windows; pengecualian BSL-1.0 hanya `clipboard-win` dan `error-code`. Hindari `directories` (MPL-2.0).
+- Klik menu tray untuk tes otomatis: cari ikon lewat UI Automation (nama diawali `DS4Tray`, kelas `SystemTray*`), klik kanan di tengahnya, lalu klik item berdasarkan posisi. Dengan ikon di (2498, 20): Hide y=53, Restore y=79, Settings y=116, Open config y=143, Reload y=168, Open log y=195, Exit y=232, x=2590. Posisi berubah kalau menu bertambah (M7): ambil screenshot menu dulu.
+- Screenshot jendela yang tertutup VS Code: jadikan topmost dengan `SetWindowPos(HWND_TOPMOST)` sebelum `CopyFromScreen`; proses PowerShell harus `SetProcessDPIAware`.
+- `ds4ctl` tidak di-whitelist HidHide: saat DS4 tersembunyi, `ds4ctl list` tidak melihat DS4. Itu cara cepat membuktikan "tersembunyi". Untuk memakai `ds4ctl` dengan hardware, Restore DS4 dulu atau Exit tray.
 
 ## 5. Keputusan yang masih terbuka
 
-1. Crate toast notification Windows belum dipilih (FR-07, FR-14, US-5, US-6): putuskan di M5, cek lisensi lewat `cargo deny`, minta OK Afza.
-2. **ADR-0003** teknologi jendela pengaturan (egui / Slint / lainnya): tulis di awal M5, ukur RAM dan waktu buka, minta OK **sebelum** menambah dependency GUI. Jendela v0.1 tanpa kartu latensi (ADR-0002): hanya header info controller; kartu Lightbar menyusul di M7.
-3. ADR sudah ada: `0001` (ViGEm dulu), `0002` (latensi rendah ditunda, diterima), `0004` (mailbox rumble). PRD D7 (bit interval BT) ditutup: tidak berguna di DS4 ini.
-4. `PROMPTS.md` prompt 1 menyuruh M0+M1 sekaligus (salah, sudah lewat) dan belum punya prompt M4/M4b/M5.
-5. Desain figcraft (`F:\MCP and Skills\figcraft\workspace\DS4Tray-design.figcraft`): ekspor ke `assets/`, alat `.ico`, mock mode gelap belum dikerjakan. Jangan timpa `AppName-design.figcraft`. figcraft harus dibuka (`figcraft.exe --control 47800`) **sebelum** sesi Claude Code dimulai; di sesi terakhir figcraft gagal tersambung, jadi prasyarat desain M5 (review mock, ekspor aset) butuh Afza.
-6. M2 menunggu empat capture USB dan konfirmasi rumble USB via `ds4ctl rumble`.
-7. **M5 selesai kecuali aset (8 Des 2026):** semua kode dan tes lulus, hardware dikonfirmasi Afza (Tes 16, USB dan BT). Terbuka: ikon figcraft ke `assets/` (ikon sekarang digambar di `apps/ds4tray/src/icons.rs`, sementara), toast ViGEmBus hilang belum pernah tampil, Exit kadang ±2,3 detik. Arsitektur baru: `app-core::{config, manager, statusfile, win32}`, `apps/ds4tray` (tray), `apps/ds4tray-settings` (egui, proses terpisah, ADR-0003 diterima, pengecualian BSL-1.0 di `deny.toml`). Polling mtime `config.toml` oleh tray baru dibuat di M7 (jendela belum mengubah config). Tray debug lama milik Afza sudah diganti build release baru.
+1. **Toast "HidHide is not installed"** muncul setiap start selama centang aktif; PRD §8 minta "sekali saja, bisa dimatikan". Usulan: simpan penanda di config setelah tampil sekali (lihat §6, butir 7).
+2. Aset ikon figcraft (`F:\MCP and Skills\figcraft\workspace\DS4Tray-design.figcraft`, server figcraft sering gagal tersambung) dan alat konversi `.ico` belum dipilih. Ikon jendela pengaturan masih ikon default eframe.
+3. `PROMPTS.md` usang (prompt M0+M1 sekaligus, belum ada prompt M4 sampai M7).
+4. Exit kadang ±2,3 s; penyebab belum diselidiki.
 
-## 6. Status M6 (8 Des 2026): selesai di hardware (Tes 17), sisa tester browser dan keputusan toast
+## 6. Rancangan M7 (draf, belum disetujui Afza)
 
-Keputusan Afza: ADR-0005 (session blacklist dulu, cadangan blacklist permanen + `hidden.toml` + pemulihan saat start), saklar global HidHide tidak diubah, label menu bahasa Inggris.
+Tujuan PLAN M7: profil dari menu, lightbar (submenu + kartu Lightbar di jendela), notifikasi baterai, Start with Windows, remap. **Selesai kalau: semua FR v0.1 terpenuhi**, jadi celah FR v0.1 lain ikut dihitung: FR-15 (grace period putus, `disconnect_grace_secs` belum dipakai) dan notifikasi "controller tersambung" (PRD §8, default mati).
 
-Selesai dan dites (fake HidHide): `hidhide-client` (kontrak IOCTL dari header HidHide MIT, atribusi di THIRD_PARTY_NOTICES; Win32 di `win.rs`), `app-core::hide` (whitelist dulu; session dulu, `Unsupported` untuk `ERROR_INVALID_PARAMETER`/`INVALID_FUNCTION`/`NOT_SUPPORTED`; mode permanen hanya menambah dan mencatat ID yang belum ada, jadi entri buatan pengguna tidak pernah dihapus; pemulihan saat start dan di panic hook), manager (sembunyi saat sesi mulai, buka saat Exit atau centang dimatikan, coba ulang tiap 2 detik, toast HidHide tidak terpasang atau mati sekali per run), menu "Hide original DS4 (HidHide)" dan "Restore DS4", README bagian pemulihan. Instance ID dari path HID terbukti di DS4 Afza lewat BT (tes `instance_id`, `--ignored`).
+Urutan kerja yang diusulkan (commit kecil per butir):
 
-HidHide v1.5.230 terpasang di PC Afza (saklar global sudah dinyalakan Afza). Tes 17 lulus tanpa admin, termasuk kill paksa lalu pemulihan dan cabut-colok saat tersembunyi. Shell agent di PC Afza jalan **sebagai admin**: untuk menguji "tanpa admin", jalankan tray lewat `explorer.exe <path>` lalu cek token proses. Belum: tester browser/game SDL. Terbuka untuk Afza: toast "HidHide is not installed" muncul **setiap start** selama centang aktif (PRD bilang "sekali saja, bisa dimatikan"; sekarang cara mematikannya hanya menghapus centang).
+1. **Remap dari profil** (`app-core::config`, murni + test). `[profiles.remap]` dengan nama DS4 `cross circle square triangle l1 r1 l2 r2 share options l3 r3 ps touchpad_click` → nama Xbox `a b x y lb rb back start ls rs guide dpad_up dpad_down dpad_left dpad_right none` (huruf besar/kecil bebas). `ProfileConfig::to_profile()` memanggil `Profile::remap`. Nama tidak dikenal: diabaikan dan dilaporkan sebagai peringatan config (toast satu kali saat load/reload).
+2. **Config berubah dari luar → manager.** Manager memeriksa mtime `config.toml` tiap tick (500 ms; menyimpang sedikit dari ADR-0003 yang menaruh polling di tray: catat di ADR-0003). Kalau berubah: muat, terapkan, kirim `UiEvent::ConfigChanged(Config)` supaya tray memperbarui salinan dan centang menu. Tray dan jendela sama-sama menulis config: selalu baca-ubah-tulis satu field, simpan atomik.
+3. **Menu tray:** submenu **Profile ▸** (satu centang per profil, `CheckMenuItem` yang dijaga eksklusif; dibangun ulang saat config berubah) dan **Lightbar ▸** (Auto (battery), Custom color…, Blue, Red, Green, Off). Preset dan Off ditulis ke profil aktif. "Custom color…" menjalankan `ds4tray-settings.exe --lightbar`.
+4. **Kartu Lightbar di jendela pengaturan** (FR-17, US-9): pilihan Auto / Custom; Custom menampilkan color picker egui (area saturasi/kecerahan + slider hue, tanpa alpha), kolom hex (`#RRGGBB` atau tanpa `#`; tidak valid ditolak dan ditandai, nilai valid terakhir dipertahankan), pratinjau, preset Blue/Red/Green/Off. Tanpa tombol simpan: tulis ke config maksimal tiap 150 ms saat drag + sekali saat dilepas. Target: lightbar berubah ≤ 1 detik (tulis → polling 500 ms → `Controls::set_led`). Ukur ulang RAM jendela.
+5. **Notifikasi baterai** (FR-07, US-5): saat `percent ≤ general.low_battery_percent` dan sedang tidak mengisi, `Notice::LowBattery(p)` sekali per sambungan; diulang hanya setelah dicas atau sambungan baru. Plus `Notice::Connected` kalau `general.notify_connected = true` (field baru, default `false`).
+6. **Start with Windows** (FR-11): `app-core::win32` baca/tulis/hapus nilai `DS4Tray` di `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (tanpa admin; `RegSetKeyValueW`/`RegDeleteKeyValueW`/`RegGetValueW`, `unsafe` + `// SAFETY:`). Nilai = path exe dalam tanda kutip. Menu centang "Start with Windows"; registry adalah sumber kebenaran (dibaca saat start), `general.start_with_windows` disamakan. Kalau aktif dan path exe berpindah (zip portable), perbarui nilai saat start. Tes: tulis, baca, hapus nilai dengan nama khusus tes.
+7. **Toast HidHide sekali saja** (kalau Afza setuju §5 butir 1): field `general.hidhide_notice_shown`, di-set `true` setelah toast tampil; dikosongkan lagi kalau Afza mencentang ulang Hide.
+8. **FR-15 grace period:** saat sesi berakhir karena putus, pad virtual "diparkir" `disconnect_grace_secs` detik; sambungan baru dalam jendela itu memakai pad yang sama (game tidak melihat controller hilang). Butuh session mengembalikan pad ke manager (sekarang pad di-drop di thread sesi). Default 0 = perilaku sekarang.
+9. **Dokumen:** Tes 18 di `HARDWARE_TEST`, PLAN M7, ADR-0003 (catatan polling di manager), README (profil, remap, Start with Windows).
 
-Commit lokal belum di-push sejak `f8516da` (push butuh OK Afza).
+Keputusan yang perlu ditanyakan ke Afza di awal sesi M7:
+- Nilai preset: Blue `#0000FF`, Red `#FF0000`, Green `#00FF00` (terang penuh), atau versi redup (mis. `#0000A0`)?
+- Toast HidHide sekali saja (butir 7): setuju?
+- FR-15 grace period masuk M7 (butir 8, perubahan terbesar), atau ditunda ke M8/v0.2 dengan catatan di PRD?
+- Notifikasi "controller tersambung" default mati (PRD): tetap?
 
-## 6. Tugas berikutnya: M5
+Risiko: tray dan jendela menulis config bersamaan (baca-ubah-tulis kecil, atomik); RAM jendela naik dengan color picker; nilai Run registry menunjuk build debug kalau dicentang dari `cargo run`; grace period menyentuh kepemilikan pad dan shutdown (uji kill dan Exit lagi).
 
-Kerjakan **M5 saja** (PLAN §7): binary `ds4tray` (`windows_subsystem = "windows"`), event loop `winit` + `tray-icon` (ikon dibuat setelah event loop jalan), ikon per status + tooltip, menu PRD §8 (item yang fiturnya belum ada disembunyikan), config TOML (load/save/reload, default kalau rusak), logging `tracing-appender` ke `%LOCALAPPDATA%\DS4Tray\logs`, single instance (named mutex), cek ViGEmBus saat start dengan notifikasi, ADR-0003 dan jendela pengaturan (header info controller saja). Butuh juga **ControllerManager** di `app-core` (enumerasi tiap 2 detik, membuat/menghentikan session, status ke UI) dan `crossbeam-channel` (status ke UI `try_send`, perintah ke session tanpa kehilangan data; masuk di M5, lihat ADR-0004).
-
-Prasyarat yang butuh Afza: review mock menu/jendela di figcraft dan ekspor aset (PNG 16/20/24/32 per status + `.ico`; alat konversi `.ico` belum dipilih). Tanpa aset, M5 boleh jalan dengan ikon sementara yang jelas ditandai, tapi jangan centang item aset.
-
-Dependency yang sudah dicek (lihat §4, Temuan riset M5): `winit` 0.30.13 + `tray-icon` 0.28 + `muda` 0.22 lolos lisensi **hanya** setelah `deny.toml` `targets` dibatasi ke Windows, dan butuh `rust-version` 1.92. Hindari `directories` (MPL-2.0 lewat `option-ext`): pakai `%APPDATA%`/`%LOCALAPPDATA%` dari environment. Config `serde` + `toml`. Panic hook dan uncloak HidHide masuk M6.
-
-Aturan proses (CLAUDE.md): mulai dengan **rencana singkat dan tunggu OK Afza** sebelum mengubah file; satu milestone per sesi; jalankan `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, dan `cargo deny check licenses advisories` sebelum bilang selesai; jangan centang checklist tanpa bukti hardware bila disyaratkan; laporan akhir ≤ 10 baris format "Laporan ke Afza". Tulis perintah untuk Afza sebagai blok kode satu baris lengkap (bukan singkatan). Chat Bahasa Indonesia santai; kode, komentar, commit, README dalam English; commit Conventional Commits dengan trailer `Co-Authored-By` dari system reminder.
-
-## 7. Prompt siap tempel untuk sesi M5
+## 7. Prompt siap tempel untuk sesi M7
 
 ```text
-Baca docs/HANDOFF.md, AGENTS.md, docs/PRD.md (§6 FR-07 sampai FR-17, §7, §8), docs/PLAN.md (§3, §6, §7 bagian M5), docs/adr/0002 dan 0004, lalu F:\Project\Instruction Claude code.txt. Kerjakan M5 saja; jangan lanjut ke M6 (HidHide).
+Baca docs/HANDOFF.md (terutama §4 jebakan dan §6 rancangan M7), AGENTS.md, docs/PRD.md (§6 FR-06, FR-07, FR-11, FR-15, FR-17; §8), docs/PLAN.md (§6, §7 bagian M7), docs/adr/0003 dan 0005, lalu F:\Project\Instruction Claude code.txt. Kerjakan M7 saja.
 
-Mulai dengan rencana singkat dan tunggu OK sebelum mengubah file: file yang disentuh, ControllerManager dan channel (crossbeam-channel), versi crate yang dipin (winit, tray-icon, serde, toml, tracing-appender, crate toast; semuanya lolos cargo deny), usulan ADR-0003 teknologi jendela pengaturan (egui/Slint/lainnya) dengan cara mengukur RAM dan waktu buka, dan apa yang harus Afza siapkan (aset ikon dari figcraft). Cek dulu apakah commit M4b sudah di-push dan CI-nya hijau.
+Mulai dengan rencana singkat berdasarkan rancangan HANDOFF §6 (file yang disentuh, urutan, risiko) dan ajukan keputusan yang tercantum di sana; tunggu OK sebelum mengubah file. Cek sekali status CI commit terakhir.
 
-Jangan menjalankan perintah yang butuh admin. Jangan menambah dependency GUI sebelum ADR-0003 disetujui. Setelah OK: kerjakan, jalankan fmt + clippy + test + cargo deny, commit kecil, lalu laporkan dengan format "Laporan ke Afza".
+Jangan menjalankan perintah yang butuh admin (ingat: shell agent sudah admin, jadi uji "tanpa admin" lewat explorer.exe). Jangan ubah state HidHide di luar jalur yang ada. Setelah OK: kerjakan, jalankan fmt + clippy + test + cargo deny, commit kecil, uji di PC Afza sejauh bisa tanpa tangan Afza, lalu laporkan dengan format "Laporan ke Afza".
 ```
