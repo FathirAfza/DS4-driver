@@ -78,9 +78,11 @@ Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di 
 6. M2 menunggu empat capture USB dan konfirmasi rumble USB via `ds4ctl rumble`.
 7. **M5 selesai kecuali aset (8 Des 2026):** semua kode dan tes lulus, hardware dikonfirmasi Afza (Tes 16, USB dan BT). Terbuka: ikon figcraft ke `assets/` (ikon sekarang digambar di `apps/ds4tray/src/icons.rs`, sementara), toast ViGEmBus hilang belum pernah tampil, Exit kadang ±2,3 detik. Arsitektur baru: `app-core::{config, manager, statusfile, win32}`, `apps/ds4tray` (tray), `apps/ds4tray-settings` (egui, proses terpisah, ADR-0003 diterima, pengecualian BSL-1.0 di `deny.toml`). Polling mtime `config.toml` oleh tray baru dibuat di M7 (jendela belum mengubah config). Tray debug lama milik Afza sudah diganti build release baru.
 
-## 6. Tugas berikutnya: M6 (HidHide)
+## 6. Tugas berikutnya: M6 (HidHide), rencana disetujui Afza 8 Des 2026
 
-Baca PLAN §7 M6 dan PRD FR-10 dan US-7. Aturan keras AGENTS.md: jangan ubah state HidHide tanpa jalur uncloak (exit normal, panic hook, menu Pulihkan DS4); jangan menjalankan installer atau perintah admin, tulis langkahnya untuk Afza. HidHide belum terpasang di PC Afza (PLAN §12: sebelum M6). Panic hook di `apps/ds4tray/src/main.rs` baru mencatat log; M6 menambahkan uncloak. Mulai dengan rencana singkat dan tunggu OK Afza. Bagian lama di bawah (§6 lama dan §7) menyangkut M5 dan sudah usang.
+Keputusan: ADR-0005 (session blacklist dulu, cadangan blacklist permanen + `hidden.toml` + pemulihan saat start), saklar global HidHide tidak diubah (hanya peringatan), label menu bahasa Inggris. HidHide belum terpasang di PC Afza: Afza memasang v1.5.230 (admin, restart Windows), agent tidak menjalankan installer.
+
+Rencana file: `hidhide-client` (IOCTL + MULTI_SZ + edit daftar murni dan dites; Win32 `unsafe` dengan `// SAFETY:`: buka `\.\HidHide`, DeviceIoControl, path NT exe lewat `GetFinalPathNameByHandleW`, instance ID dari path HID lewat `CM_Get_Device_Interface_PropertyW`), `ds4-hid` (akses path HID, jangan di-log), `app-core::hide` (aturan, `hidden.toml`, coba ulang kalau sibuk) dihubungkan ke `manager`, `apps/ds4tray` (menu centang "Hide original DS4 (HidHide)" dan "Restore DS4", panic hook memanggil pemulihan, notifikasi HidHide tidak terpasang atau mati), dokumen (THIRD_PARTY_NOTICES, Tes 17, README pemulihan, PLAN M6).
 
 ## 6. Tugas berikutnya: M5
 

@@ -272,6 +272,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [ ] Cek apakah operasi HidHide butuh admin; kalau iya, alur elevasi + penjelasan
 - [ ] Afza: game berbasis SDL/Steam hanya melihat 1 controller
 - **Selesai kalau:** setelah app di-kill paksa, DS4 bisa dipulihkan sesuai dokumentasi.
+- Rencana 8 Des 2026 (disetujui Afza): ADR-0005 (session blacklist dulu, cadangan blacklist permanen + catatan `hidden.toml` + pemulihan saat start). Saklar global HidHide tidak diubah. Sketsa API §4 diganti sesuai ADR-0005.
 
 ### M7 — Profil & polish · S/M · dites oleh: agent + Afza
 - [ ] Banyak profil di TOML, dipilih dari menu tanpa restart
