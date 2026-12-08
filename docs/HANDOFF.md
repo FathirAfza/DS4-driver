@@ -1,62 +1,71 @@
 # HANDOFF — DS4Tray
 
-> Catatan serah-terima antar sesi. Diperbarui 8 Desember 2026. Bukan sumber kebenaran progres (itu `docs/PLAN.md`); ini cuma konteks supaya sesi berikutnya tidak mulai dari nol. Hapus atau perbarui setiap kali tugasnya berganti.
+> Catatan serah-terima antar sesi. Diperbarui 8 Desember 2026 (setelah M3). Bukan sumber kebenaran progres (itu `docs/PLAN.md`); ini konteks supaya sesi berikutnya tidak mulai dari nol. Perbarui atau hapus setiap kali tugasnya berganti.
 
-## 1. Posisi proyek sekarang
+## 1. Posisi proyek
 
-- Repo: `F:\Project\Dualshock 4 Drivers`, branch `main`. M0 selesai, CI hijau di GitHub (`FathirAfza/DS4-driver`). `gh` belum terpasang. `ds4tray-docs.zip` (lama) masih untracked, belum dihapus.
-- Isi `docs/`: `PRD.md` (v0.2), `PLAN.md`, `RESEARCH.md`, `PROMPTS.md`, `HANDOFF.md`. **Belum ada kode Rust.**
-- **Milestone: belum ada yang dikerjakan.** Semua checklist di PLAN §7 masih kosong. Hari ini hanya dokumen dan desain.
-- Toolchain (dicek 8 Des 2026): `rustc` dan `cargo` 1.100.1 (`stable-x86_64-pc-windows-msvc`), `cargo-deny` 0.22.3. VS Build Tools 2022 (MSVC 14.44, Windows SDK 10.0.26100) terpasang dan sudah dites lewat hello-world (build, run, fmt, clippy, test).
-- `~\.cargo\bin` ada di PATH sesi baru. Kalau sesi dibuka sebelum Rust dipasang, restart sekali atau awali perintah dengan `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"`.
-- `ds4tray-docs.zip` (isinya di dalam folder `ds4tray/`) adalah salinan lama. Dicek 8 Des 2026 dengan hash: `AGENTS.md`, `CLAUDE.md`, `RESEARCH.md`, `PROMPTS.md` identik; `PRD.md` dan `PLAN.md` **berbeda** karena sudah diedit hari ini, jadi zip itu sekarang lebih tua dari repo. Belum disetujui untuk dihapus.
+- Repo `F:\Project\Dualshock 4 Drivers`, branch `main`, remote `https://github.com/FathirAfza/DS4-driver.git`. Commit terakhir `417d4e4`, CI (Windows, portable-core Linux, licenses) hijau. `gh` tidak terpasang: status CI dicek lewat API publik GitHub dengan `curl` (`/repos/FathirAfza/DS4-driver/actions/runs?head_sha=<sha>`).
+- **M0, M1, M3 selesai** dan tercentang di PLAN §7 berdasarkan bukti. **M2 belum ditutup:** kode dan sebagian hardware sudah, tinggal capture `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch` (butuh tangan Afza) dan konfirmasi rumble USB. Fixture `usb_idle` dan `usb_calibration` sudah ada. **Tidak ada fixture USB yang boleh dikarang.**
+- `ds4tray-docs.zip` masih untracked (salinan lama, isinya lebih tua dari repo). Penghapusan sempat diblokir permission; Afza bisa menghapusnya sendiri: `! rm "F:/Project/Dualshock 4 Drivers/ds4tray-docs.zip"`.
+- Crate yang sudah berisi kode: `ds4-proto` (parse/build/CRC/kalibrasi), `ds4-hid` (enumerasi, device, aktivasi BT, counter), `apps/ds4ctl`. **Masih stub kosong:** `ds4-map`, `vpad`, `app-core`, `hidhide-client`, `apps/ds4tray`.
+- **ViGEmBus belum terpasang** di PC Afza (tidak ada service `ViGEmBus`). Itu installer admin: agent tidak boleh menjalankannya (AGENTS.md). Tulis langkahnya untuk Afza sebelum bagian hardware M4.
 
-## 2. Yang sudah diputuskan Afza (8 Des 2026)
+## 2. Fakta hardware yang sudah terbukti (DS4 v2, `054c:09cc`, 8 Des 2026)
 
-- **Langsung membangun**, mulai dari M0. Tidak lewat prompt 0 (review dokumen).
-- Jendela pengaturan kecil **masuk v0.1** (PRD FR-17): info controller, Lightbar (Auto atau Warna kustom), Mode latensi rendah. Editor profil dan sejenisnya tetap v0.2 (FR-23).
-- **Mode latensi rendah** untuk USB dan Bluetooth (PRD FR-18) punya milestone sendiri, **M4b**. Statusnya hipotesis: PLAN §3 hanya mencatatnya sebagai USULAN sampai ADR-0002 disetujui dan ada angka ukur. Batas klaim: hanya latency yang diukur app (radio BT, polling USB, dan ViGEmBus di luar kendali).
-- Siluet ikon tray diterima. PRD dan PLAN sudah diedit sesuai semua ini.
+Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di Bluetooth. Original atau clone belum diketahui.
 
-## 3. Keputusan yang masih terbuka
+**USB**
+- Output `0x05` (32 B). `valid_flag0` harus `0x03` (motor + LED) agar lightbar menyala. `0x07` dengan waktu blink 0/0 dan `0xFF` membuat lightbar mati; `0x02` saja tidak menyala. Maka flag blink hanya diset kalau `blink_on`/`blink_off` tidak nol (`build_output`).
+- Input `0x01` 64 B. Fixture idle dan kalibrasi (`0x02`, 37 B) lolos test.
 
-**Putuskan di rencana M0** (supaya skeleton benar dari awal):
+**Bluetooth**
+- Aktivasi (`Ds4Device::activate_bluetooth`): baca feature `0x02` lalu `0x05` (buffer 64 diterima Windows), kirim output `0x11`, tunggu report `0x11`. Mode penuh bertahan sampai putus. Satu pembacaan feature yang sukses sepertinya cukup (hanya dua data).
+- Report masuk `0x11` datang dengan buffer 128 B karena Windows mem-pad ke panjang report (CRC di byte 74..78 tetap di tempatnya). Parser butuh `len >= 78`.
+- CRC input seed `0xA1` terbukti (±99,8% lolos, 16.000+ report); CRC feature seed `0xA3` terbukti pada kalibrasi BT 41 B. Satu report awal kadang gagal CRC (4 dari 6 capture, indeks 1 dan 6, CRC tersimpan sama dengan CRC report tetangga): dibuang, bukan salah seed.
+- `hidapi::write` untuk output 78 B mengembalikan **547** (padded), bukan 78: cek "short write" hanya untuk `sent < len`. `HidD_SetOutputReport` untuk 78 B ditolak Windows (error 87), jadi fallback itu tidak berguna untuk report ini.
+- Pembacaan feature kadang gagal `os error 170` (resource in use) saat reconnect: sudah di-retry (5×100 ms) dan aktivasi diulang satu kali. Perbaikan ini belum teruji pada kasus sibuk yang asli.
+- Putus terlihat sebagai `os error 1167` (device not connected) atau 5 detik tanpa report. Controller mati sendiri kalau lama tanpa input (Afza sempat lupa menyalakannya lagi).
+- Lightbar dan rumble BT terbukti (flag `0x03`, RGB di `[8..11]`, motor di `[6]` kecil dan `[7]` besar). Warna bertahan setelah handle ditutup. Kecil vs besar belum dibedakan oleh Afza secara terpisah.
+- `hw_control` tetap `0xC0`; 6 bit bawah (interval) belum boleh disentuh sampai M4b dan ADR-0002.
+- Reconnect 20×: 20 sesi, 0 gagal, 19 mode penuh, 1 minimal. Waktu report pertama rata-rata 301 ms. Mode degradasi (report minimal `0x01`) terbukti di hardware.
 
-1. `Feedback` didefinisikan di `vpad` (PLAN §4), tapi dipakai `ds4-map::rumble_to_output`, sedangkan `vpad` memakai `XState` dari `ds4-map`. Itu siklus dependensi antar crate, dan kalau `ds4-map` terpaksa bergantung ke `vpad` ia ikut menarik kode Windows sehingga "inti portable lulus di Linux" (AGENTS.md) bisa gagal. Rekomendasi: pindahkan `Feedback` ke `ds4-map`, atau ubah signature jadi `(u8, u8)`.
-2. GitHub: belum ada remote. "CI hijau di commit pertama" (PLAN M0) butuh repo GitHub. Afza membuat repo kosong lalu `git remote add origin <url>`. Sampai itu ada, M0 bisa selesai lokal dan CI diverifikasi saat push pertama.
-3. Commit pertama: usul dua commit, `docs:` (AGENTS.md, CLAUDE.md, `docs/`) lalu `chore:` untuk scaffolding M0. Perlu `.gitignore` (minimal `target/`). Putuskan juga nasib `ds4tray-docs.zip`: hapus atau masuk `.gitignore`.
+## 3. API yang dipakai M4
 
-**Putuskan nanti:**
+- `ds4-proto`: `parse_input(report, Transport) -> Result<Parsed, ParseError>`; `Parsed::{Full(InputState), Minimal(BasicState)}`; `BasicState {lx,ly,rx,ry,buttons,dpad,l2,r2,counter}`; `Buttons` (konstanta `SQUARE`..`TOUCHPAD`, `contains`), `Dpad` (9 nilai); `OutputState {motor_large, motor_small, led: Rgb, blink_on, blink_off}`; `build_output(&OutputState, Transport, &mut [u8;78]) -> usize`.
+- `ds4-hid`: `Ds4Hid::{new,refresh,list(&DeviceFilter, all),open}`; `Ds4Device::{transport,resolve_transport,read_input,send_output,read_calibration,activate_bluetooth,output_method}`; `ReportCounters`, `LinkMode`, `Activation`.
+- Pola di `apps/ds4ctl/src/commands.rs`: `open()`, `prepare()` (resolve transport + aktivasi BT), `idle_output()` (lightbar `0,0,64`). Catatan: `rumble`, `dump`, dan `calib` menimpa lightbar dengan biru redup itu.
+- Kalibrasi stick/IMU tidak dipakai (`parse_calibration` hanya menyimpan byte mentah, tanpa cek CRC).
+- Keputusan lama: `Feedback` dipindah ke `ds4-map` (PLAN §4), jadi tidak ada siklus `vpad` ↔ `ds4-map`.
 
-4. `deny.toml` mungkin butuh MPL-2.0. Dugaan: `directories` → `dirs-sys` → `option-ext` (MPL-2.0); belum diverifikasi. Di M0 crate masih kosong, jadi baru bisa dibuktikan lewat `cargo deny check licenses` saat dependency itu ditambah. Jangan menambah MPL-2.0 ke allowlist tanpa OK Afza.
-5. Belum ada crate toast notification Windows (dibutuhkan FR-07, FR-14, US-5, US-6). Putuskan sebelum M5, cek lisensinya.
-6. ADR belum ditulis: `0001` (M0, ringkas dari RESEARCH §2), `0002` mode latensi rendah (M4b), `0003` teknologi jendela pengaturan / PRD D3 (awal M5). PRD D7: bit poll-rate Bluetooth tidak ada di RESEARCH §6, jadi **tidak boleh ditebak**.
-7. `PROMPTS.md` prompt 1 menyuruh M0 + M1 sekaligus, padahal AGENTS.md dan PLAN §0 bilang satu milestone per sesi. Pakai prompt di §6. `PROMPTS.md` belum diperbaiki dan belum punya prompt M4b.
+## 4. Jebakan lingkungan
 
-## 4. Desain (figcraft)
+- Shell Bash di sesi ini tidak punya `cargo` di PATH. Pakai PowerShell dengan `$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"` (atau `export PATH` di Bash). Di PowerShell 5.1, `>` menulis UTF-16: pakai `--out`. Jangan campur sintaks Bash ke PowerShell.
+- Cargo 1.100.1 punya lint `unused_dependencies` yang gagal dengan `-D warnings`: tambahkan dependency antar-crate hanya saat benar-benar dipakai.
+- Clippy pedantic + `unwrap_used`/`expect_used`: helper di integration test tidak dikecualikan (pakai `unwrap_or_else(|e| panic!(..))`); struct ≤ 8 byte (mis. `OutputState`) harus dioper by value; `unnecessary_wraps`, `doc_markdown` (nama baru masuk `doc-valid-idents` di `clippy.toml`).
+- `cargo-deny` 0.22.3: allowlist MIT, Apache-2.0, BSD-2/3, Zlib, ISC, Unicode-3.0. MPL-2.0 sengaja tidak masuk: `directories` → `option-ext` (MPL-2.0), jadi hindari `directories`. Pilihan UI yang sudah dicek: `winit` 0.30.13 (stable; 0.31 masih beta) + `tray-icon` 0.28.
+- Cek versi terbaru `vigem-client`, `crossbeam-channel` dan feature `unstable_xtarget_notification` sebelum mem-pin; lisensinya harus lolos `cargo deny`.
 
-- File: `F:\MCP and Skills\figcraft\workspace\DS4Tray-design.figcraft` (di luar repo). Jangan timpa `AppName-design.figcraft` di folder yang sama, itu file lain.
-- Isi: ikon tray 5 status × 16/20/24/32 px (component set per ukuran), strip taskbar terang dan gelap, tooltip, menu klik kanan + submenu Lightbar, jendela pengaturan (keadaan Auto dan Kustom), ikon exe (256/48 dengan tile, 32/16 tanpa tile). Bukti pengecekan piksel per ukuran: `DS4Tray-*-pixelcheck.png` di folder yang sama.
-- Belum: Afza mereview mock menu dan jendela; ekspor ke `assets/` (butuh OK terpisah); alat `.ico` multi-ukuran belum dipilih; menu dan jendela baru versi terang; teks penjelasan toggle latensi masih placeholder; ikon exe 48 px agak lembut (skala non-integer).
-- Kalau perlu figcraft lagi: buka dulu `figcraft.exe --control 47800`, **baru** mulai sesi Claude Code. `/mcp` reconnect tidak menambahkan tool ke sesi yang sudah berjalan. Config MCP memakai `figcraft-cli mcp --attach 47800`, yang oleh CLI-nya sudah ditandai deprecated (belum diubah). M0 tidak butuh figcraft.
+## 5. Keputusan yang masih terbuka
 
-## 5. Tugas berikutnya: M0
+1. **ViGEmBus**: Afza yang memasang (admin). Perlu langkah tertulis dan cek bahwa service `ViGEmBus` berjalan sebelum tes `joy.cpl`.
+2. Crate toast notification Windows belum dipilih (FR-07, FR-14, US-5, US-6): putuskan sebelum M5, cek lisensi.
+3. ADR belum ditulis: `0002` mode latensi rendah (M4b), `0003` teknologi jendela pengaturan (awal M5). PRD D7: bit poll-rate BT tidak ada di RESEARCH §6, **jangan ditebak**.
+4. `PROMPTS.md` prompt 1 menyuruh M0+M1 sekaligus (salah, sudah lewat) dan belum punya prompt M4b.
+5. Desain figcraft (`F:\MCP and Skills\figcraft\workspace\DS4Tray-design.figcraft`): ekspor ke `assets/`, alat `.ico`, mock mode gelap belum dikerjakan. Jangan timpa `AppName-design.figcraft`. figcraft harus dibuka (`figcraft.exe --control 47800`) **sebelum** sesi Claude Code dimulai.
+6. M2 menunggu empat capture USB dan konfirmasi rumble USB dari Afza.
 
-Kerjakan **M0 saja** (PLAN §7). Kerangka: workspace Cargo + crate kosong sesuai PLAN §2 (edition 2024), `rust-toolchain.toml`, `rustfmt.toml`, `[workspace.lints]`, `deny.toml`, CI GitHub Actions (PLAN §9), `LICENSE-MIT`, `LICENSE-APACHE`, `THIRD_PARTY_NOTICES.md`, README singkat, `docs/adr/0001-backend-vigem-dulu.md`.
+## 6. Tugas berikutnya: M4
 
-Hal yang perlu dijaga:
-- Mulai dengan rencana singkat dan tunggu OK Afza sebelum mengubah file (CLAUDE.md).
-- Rencana M0 sebaiknya memuat usulan untuk keputusan 1 sampai 3 di atas, dan cek versi terbaru crate yang disebut dokumen (`hidapi`, `vigem-client`, `tray-icon`, `winit`, `crossbeam-channel`, `crc32fast`) beserta breaking change yang memengaruhi PLAN. Dependency baru baru ditambah saat dibutuhkan, dengan alasan di commit.
-- Jangan menjalankan perintah yang butuh admin (`bcdedit`, `pnputil`, `devcon`, `sc create`, `reg add HKLM`, installer ViGEmBus/HidHide). Tulis langkahnya untuk Afza.
-- Instruksi global Afza (skill dan tool yang ingin dipakai tiap tugas) ada di `F:\Project\Instruction Claude code.txt`. Untuk kode Rust relevan: Antislop code. Jujur soal mana yang benar-benar dipakai.
-- Definition of Done: `fmt`, `clippy -D warnings`, dan semua test lulus; checklist M0 dicentang dengan jujur (CI hijau hanya kalau benar-benar terbukti di GitHub).
+Kerjakan **M4 saja** (PLAN §7): `ds4-map` (mapping default §5, axis, deadzone radial, remap, rumble scale), trait `Backend`/`VirtualPad` + `NullBackend`, `ViGEmBackend`, session thread (read → parse → map → update; rumble game → output report), metrik latency (baseline untuk M4b), `ds4ctl run` headless. Hot path tanpa alokasi per report, tanpa lock yang diperebutkan, tanpa async runtime (AGENTS.md).
 
-## 6. Prompt siap tempel untuk sesi M0
+Aturan proses (CLAUDE.md): mulai dengan **rencana singkat dan tunggu OK Afza** sebelum mengubah file; satu milestone per sesi; jalankan `fmt` + `clippy -D warnings` + `test` + `cargo deny` sebelum bilang selesai; jangan centang checklist tanpa bukti hardware bila disyaratkan; laporan akhir ≤ 10 baris format "Laporan ke Afza". Chat Bahasa Indonesia santai; kode, komentar, commit, README dalam English; commit Conventional Commits.
+
+## 7. Prompt siap tempel untuk sesi M4
 
 ```text
-Baca docs/HANDOFF.md, AGENTS.md, docs/PRD.md, docs/PLAN.md (§0 sampai §3, §7 bagian M0, §9), dan docs/RESEARCH.md. Kerjakan M0 saja; jangan lanjut ke M1.
+Baca docs/HANDOFF.md, AGENTS.md, docs/PRD.md, docs/PLAN.md (§2 sampai §5, §7 bagian M4 dan M4b), docs/RESEARCH.md, lalu F:\Project\Instruction Claude code.txt. Kerjakan M4 saja; jangan lanjut ke M4b atau M5.
 
-Mulai dengan rencana singkat dan tunggu OK sebelum mengubah file apa pun: file yang dibuat, isi deny.toml, isi workflow CI, versi crate yang akan dipin (cek versi terbaru hidapi, vigem-client, tray-icon, winit, crossbeam-channel, crc32fast dan breaking change yang memengaruhi PLAN), serta usulanmu untuk keputusan terbuka nomor 1 sampai 3 di HANDOFF §3.
+Mulai dengan rencana singkat dan tunggu OK sebelum mengubah file apa pun: file yang disentuh, versi crate yang akan dipin (cek vigem-client dan crossbeam-channel terbaru, lisensinya lolos cargo deny), desain session thread tanpa alokasi per report, cara mengukur latency, dan langkah ViGEmBus yang harus Afza kerjakan sendiri (belum terpasang, jangan dijalankan agent). Pisahkan fase A (kode + test dengan NullBackend dan report sintetis atau fixture di fixtures/) dari fase B (tes hardware Afza di joy.cpl dan satu game XInput).
 
-Jangan menjalankan perintah yang butuh admin. Setelah OK: kerjakan, jalankan fmt + clippy + test, centang M0 di PLAN.md dengan jujur, lalu laporkan dengan format "Laporan ke Afza".
+Jangan menjalankan perintah yang butuh admin. Jangan centang M4 sebelum bukti hardware ada. Setelah OK: kerjakan, jalankan fmt + clippy + test + cargo deny, commit kecil, push, cek CI, lalu laporkan dengan format "Laporan ke Afza".
 ```
