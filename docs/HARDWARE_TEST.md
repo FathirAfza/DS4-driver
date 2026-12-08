@@ -26,7 +26,7 @@ Kalau kosong: cek kabel dan tutup Steam/DS4Windows. Kalau PID asing, pakai `--al
 
 | Tanggal | Controller (v1/v2, asli/clone) | USB/BT | Hasil | Catatan |
 |---|---|---|---|---|
-| | | USB | | |
+| 8 Des 2026 | DS4 v2 (`054c:09cc`, REL 0100), original/clone belum diketahui | USB | Lulus | Dijalankan agent atas permintaan Afza (Afza tidak di tempat). Bus terdeteksi `usb`, usage `0001/0005`, interface 3. |
 
 ## Tes 2. Dump terparse
 
@@ -46,7 +46,7 @@ Tulis kalau ada tombol yang salah nama atau tidak muncul, dan berapa `rejected`.
 
 | Tanggal | Controller | USB/BT | Hasil | Catatan |
 |---|---|---|---|---|
-| | | USB | | |
+| 8 Des 2026 | DS4 v2 | USB | Sebagian: controller diam saja | 300 report, 0 ditolak parser. Stick 128/128 di kedua sisi, tanpa tombol, `bat=100% Full` dengan kabel. Tombol, d-pad, stick bergerak, dan touchpad **belum dites** (butuh tangan Afza). |
 
 ## Tes 3. Lightbar dan rumble
 
@@ -64,7 +64,7 @@ Kalau lightbar tidak berubah atau rumble diam, catat itu. Bisa jadi controller (
 
 | Tanggal | Controller | USB/BT | Hasil | Catatan |
 |---|---|---|---|---|
-| | | USB | | |
+| 8 Des 2026 | DS4 v2 | USB | Perintah sukses, efek fisik belum dikonfirmasi | `led` merah/hijau/biru dan `rumble 255 0 500` / `rumble 0 255 500` selesai tanpa error (write USB 32 B penuh). Agent tidak bisa melihat lightbar atau merasakan getaran, jadi Afza perlu mengonfirmasi dengan mata dan tangan. |
 
 ## Tes 4. Kalibrasi (opsional, bahan M3)
 
@@ -73,6 +73,8 @@ cargo run -p ds4ctl -- calib
 ```
 
 Harapan: satu baris hex, 74 karakter (37 byte) diawali `02`. Boleh ditempel ke agent.
+
+Hasil 8 Des 2026 (agent, DS4 v2, USB): lulus. 37 byte diawali `02`, disimpan di `fixtures/usb_calibration.hex` dan dicek `parse_calibration`.
 
 ## Tes 5. Capture fixture USB
 
@@ -107,7 +109,7 @@ Kirim file-file di `fixtures/` ke agent (atau commit sendiri). Fixture hanya ber
 
 | Tanggal | Controller | USB/BT | Hasil | Catatan |
 |---|---|---|---|---|
-| | | USB | | |
+| 8 Des 2026 | DS4 v2 | USB | Sebagian | `usb_idle.hex` (200 report) sudah ada dan jadi test regresi. **Belum ada:** `usb_buttons`, `usb_sticks`, `usb_triggers`, `usb_touch` (butuh tangan Afza). |
 
 ## Model controller
 
@@ -115,4 +117,4 @@ Isi sekali, dari Tes 1 dan stiker di controller (CUH-ZCT1 = v1, CUH-ZCT2 = v2):
 
 | Model | Original/clone | PID | Catatan |
 |---|---|---|---|
-| | | | |
+| DS4 v2 (PID `09cc`, REL `0100`, produk "Wireless Controller") | Belum diketahui, cek stiker CUH-ZCT2 | `09cc` | Nama produk dan release number ada di `list`. |
