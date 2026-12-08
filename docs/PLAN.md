@@ -210,7 +210,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [x] Unit test pakai report sintetis yang dibangun dari layout RESEARCH §6
 - [x] `proptest`: input acak tidak pernah bikin panic
 - **Selesai kalau:** test lulus di Linux dan Windows; crate tanpa `unsafe`.
-- Catatan 8 Des 2026: lulus di Windows lokal (28 test + `cargo deny`); `forbid(unsafe_code)` aktif. Bagian Linux menunggu CI `portable-core` hijau. Parser kalibrasi baru memvalidasi ID/ukuran dan menyimpan byte mentah (CRC feature belum dicek, field IMU belum didekode). Aturan baterai (SDL) dan flag HID BT bit 7 belum terverifikasi di hardware (M2/M3).
+- Catatan 8 Des 2026: lulus di Windows lokal (28 test + `cargo deny`); `forbid(unsafe_code)` aktif. CI hijau di Windows dan Linux (`portable-core`) pada commit `b042fa1`. Parser kalibrasi baru memvalidasi ID/ukuran dan menyimpan byte mentah (CRC feature belum dicek, field IMU belum didekode). Aturan baterai (SDL) dan flag HID BT bit 7 belum terverifikasi di hardware (M2/M3).
 
 ### M2 — `ds4-hid` + `ds4ctl` (USB) · M · dites oleh: agent + Afza
 - [ ] Enumerasi DS4 (VID/PID FR-01 + allowlist config)
