@@ -78,13 +78,13 @@ Controller Afza: product "Wireless Controller", REL `0100` di USB dan `0000` di 
 6. M2 menunggu empat capture USB dan konfirmasi rumble USB via `ds4ctl rumble`.
 7. **M5 selesai kecuali aset (8 Des 2026):** semua kode dan tes lulus, hardware dikonfirmasi Afza (Tes 16, USB dan BT). Terbuka: ikon figcraft ke `assets/` (ikon sekarang digambar di `apps/ds4tray/src/icons.rs`, sementara), toast ViGEmBus hilang belum pernah tampil, Exit kadang ±2,3 detik. Arsitektur baru: `app-core::{config, manager, statusfile, win32}`, `apps/ds4tray` (tray), `apps/ds4tray-settings` (egui, proses terpisah, ADR-0003 diterima, pengecualian BSL-1.0 di `deny.toml`). Polling mtime `config.toml` oleh tray baru dibuat di M7 (jendela belum mengubah config). Tray debug lama milik Afza sudah diganti build release baru.
 
-## 6. Status M6 (8 Des 2026): kode selesai, menunggu HidHide terpasang
+## 6. Status M6 (8 Des 2026): selesai di hardware (Tes 17), sisa tester browser dan keputusan toast
 
 Keputusan Afza: ADR-0005 (session blacklist dulu, cadangan blacklist permanen + `hidden.toml` + pemulihan saat start), saklar global HidHide tidak diubah, label menu bahasa Inggris.
 
 Selesai dan dites (fake HidHide): `hidhide-client` (kontrak IOCTL dari header HidHide MIT, atribusi di THIRD_PARTY_NOTICES; Win32 di `win.rs`), `app-core::hide` (whitelist dulu; session dulu, `Unsupported` untuk `ERROR_INVALID_PARAMETER`/`INVALID_FUNCTION`/`NOT_SUPPORTED`; mode permanen hanya menambah dan mencatat ID yang belum ada, jadi entri buatan pengguna tidak pernah dihapus; pemulihan saat start dan di panic hook), manager (sembunyi saat sesi mulai, buka saat Exit atau centang dimatikan, coba ulang tiap 2 detik, toast HidHide tidak terpasang atau mati sekali per run), menu "Hide original DS4 (HidHide)" dan "Restore DS4", README bagian pemulihan. Instance ID dari path HID terbukti di DS4 Afza lewat BT (tes `instance_id`, `--ignored`).
 
-Belum: semua langkah Tes 17 dengan HidHide terpasang (Afza memasang v1.5.230, butuh admin dan restart; agent bisa menjalankan sisanya). Terbuka untuk Afza: toast "HidHide is not installed" muncul **setiap start** selama centang aktif (PRD bilang "sekali saja, bisa dimatikan"; sekarang cara mematikannya hanya menghapus centang).
+HidHide v1.5.230 terpasang di PC Afza (saklar global sudah dinyalakan Afza). Tes 17 lulus tanpa admin, termasuk kill paksa lalu pemulihan dan cabut-colok saat tersembunyi. Shell agent di PC Afza jalan **sebagai admin**: untuk menguji "tanpa admin", jalankan tray lewat `explorer.exe <path>` lalu cek token proses. Belum: tester browser/game SDL. Terbuka untuk Afza: toast "HidHide is not installed" muncul **setiap start** selama centang aktif (PRD bilang "sekali saja, bisa dimatikan"; sekarang cara mematikannya hanya menghapus centang).
 
 Commit lokal belum di-push sejak `f8516da` (push butuh OK Afza).
 

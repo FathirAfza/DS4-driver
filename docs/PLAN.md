@@ -266,14 +266,14 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 
 
 ### M6 — HidHide · M · dites oleh: agent + Afza
-- [ ] `hidhide-client`: deteksi, whitelist exe sendiri, cloak/uncloak berdasarkan device instance ID
-- [ ] Ambil instance ID dari path HID (SetupAPI / CfgMgr32)
-- [ ] Uncloak di exit normal, di panic hook, dan lewat menu "Pulihkan DS4"
-- [ ] Cek apakah operasi HidHide butuh admin; kalau iya, alur elevasi + penjelasan
+- [x] `hidhide-client`: deteksi, whitelist exe sendiri, cloak/uncloak berdasarkan device instance ID
+- [x] Ambil instance ID dari path HID (SetupAPI / CfgMgr32)
+- [x] Uncloak di exit normal, di panic hook, dan lewat menu "Pulihkan DS4"
+- [x] Cek apakah operasi HidHide butuh admin; kalau iya, alur elevasi + penjelasan
 - [ ] Afza: game berbasis SDL/Steam hanya melihat 1 controller
 - **Selesai kalau:** setelah app di-kill paksa, DS4 bisa dipulihkan sesuai dokumentasi.
 - Rencana 8 Des 2026 (disetujui Afza): ADR-0005 (session blacklist dulu, cadangan blacklist permanen + catatan `hidden.toml` + pemulihan saat start). Saklar global HidHide tidak diubah. Sketsa API §4 diganti sesuai ADR-0005.
-- Status 8 Des 2026 (kode selesai, menunggu HidHide terpasang): `hidhide-client` (kontrak IOCTL dari header HidHide, MIT, atribusi di THIRD_PARTY_NOTICES; Win32 untuk device kontrol, path NT exe, instance ID), `app-core::hide` (session dulu, cadangan permanen + `hidden.toml`, pemulihan saat start, panic hook, saklar global tidak diubah), menu "Hide original DS4 (HidHide)" dan "Restore DS4", toast HidHide tidak terpasang/mati, README bagian pemulihan. Test dengan HidHide palsu: whitelist sebelum sembunyi, session vs permanen, crash lalu pulih saat start, panic hook, saklar mati, sibuk lalu coba lagi, entri lain tidak tersentuh. Di PC Afza tanpa HidHide: toast tampil sekali, tray tetap jalan (Tes 17). **Belum dicentang:** semua item butuh HidHide terpasang dan Tes 17 (termasuk apakah butuh admin dan apakah instance ID dari path HID benar).
+- Status 8 Des 2026: **kriteria "Selesai kalau" terpenuhi.** HidHide v1.5.230 di PC Afza (Tes 17): tanpa admin; v1.5.230 tidak punya session blacklist, jadi cadangan permanen + `hidden.toml` dipakai; DS4 tersembunyi dari program lain (BT dan USB); Exit, Restore DS4, centang ulang, HidHide sibuk lalu coba lagi, saklar global mati (tidak disentuh), cabut-colok saat tersembunyi (whitelist bekerja), dan kill paksa lalu pemulihan otomatis saat start semuanya lulus. Panic hook hanya dites dengan HidHide palsu (pemulihan saat start menutup celahnya dan terbukti di hardware). **Belum dicentang:** "game berbasis SDL/Steam hanya melihat 1 controller" (tester browser/game belum dilaporkan; bukti tidak langsung: `ds4ctl` lewat hidapi tidak melihat DS4). Terbuka: toast HidHide tidak terpasang muncul tiap start (PRD: sekali saja), menunggu keputusan Afza.
 
 ### M7 — Profil & polish · S/M · dites oleh: agent + Afza
 - [ ] Banyak profil di TOML, dipilih dari menu tanpa restart
