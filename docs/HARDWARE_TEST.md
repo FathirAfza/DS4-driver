@@ -344,14 +344,16 @@ Tempel semua baris: `latency (HID read done ...)`, `output writes (duration of w
 | 8 Des 2026 | lightbar | BT | 68 sampai 101 tulisan per jendela; p50 240 sampai 250, p99 750 sampai 970, max 805 sampai 970 | p50 3.700 sampai 4.750, p99 27.400 sampai 38.750, max 47.827 sampai 61.869 | p50 1.250 sampai 3.800 (1.250 sampai 1.350 di 3 dari 4 jendela), p99 25.034 sampai 29.051, max 25.034 sampai 33.621 | Latency read→submit p50 20, p99 55 sampai 70, max 154. 1 `bad_crc` awal. |
 | 8 Des 2026 | stress | BT | 332 sampai 656 tulisan per jendela; p50 205 sampai 220, p99 330 sampai 550, max 669 sampai 818 | p50 3.800 sampai 5.000, p99 26.300 sampai 61.300, max 36.274 sampai 76.351 | p50 3.750 sampai 3.850, p99 30.000 sampai 57.500, max 40.110 sampai 65.044 | Latency read→submit p50 15 sampai 20, p99 45 sampai 60, max 113. 1 `bad_crc` awal. |
 | 8 Des 2026 | rumble (konstan) | BT | 1 tulisan (383) | p50 3.900 sampai 4.750, p99 27.750 sampai 31.100, max 47.993 sampai 52.538 | tidak ada | Seperti diduga, rumble konstan hanya 1 tulisan. Latency read→submit p50 20 sampai 25, p99 70 sampai 75, max 106. |
+| 8 Des 2026 | lightbar | USB | 42 sampai 101 tulisan per jendela; min 849, p50 1.950 sampai 1.955, p99 2.210 sampai 2.243, max 2.243 sampai 2.284 | p50 8.000 sampai 8.050, p99 8.350 sampai 8.500, max 8.471 sampai 8.659 (min 7.394 sampai 7.617) | p50 8.000 sampai 8.050, p99 8.275 sampai 8.350, max 8.275 sampai 8.417 (min 7.432 sampai 7.719; satu kasus 4.927 di jendela pertama) | Run ±18,5 detik, 3027 report, 0 ditolak. Latency read→submit p50 25 sampai 30, p99 55 sampai 90, max 147. `idle`, `stress` dan `rumble` USB belum dijalankan. |
 
-**Hanya Bluetooth.** USB belum dijalankan untuk Tes 14. Build debug, run 25 sampai 35 detik (di bawah 60 detik yang diminta).
+**Bluetooth: idle, lightbar, stress, rumble. USB: hanya lightbar** (empat skenario BT, satu USB). Build debug, run 25 sampai 35 detik (di bawah 60 detik yang diminta).
 
-Pembacaan awal (bukan keputusan; keputusan ada di ADR-0002):
+Pembacaan awal (bukan keputusan; keputusan ada di ADR-0002). Di BT:
 - Satu `write_output` di BT memakan p50 ±0,2 ms, p99 ≤ 1 ms, max 0,97 ms. Itu batas atas tambahan delay yang bisa dialami report yang tiba saat menulis.
 - Jeda antar report **tanpa satu pun tulisan** (idle) sudah punya p99 ±28 ms dan max ±50 ms, sama dengan skenario yang menulis. Jadi lonjakan jeda itu berasal dari link BT/stack Windows (report datang bergerombol: min 10 µs, p50 ±4 ms), bukan dari tulisan kita.
 - Jeda setelah tulis tidak lebih panjang dari jeda biasa (p99 dan max sebanding), jadi tidak ada tanda tulisan menahan baca. Di `lightbar`, p50 jeda setelah tulis lebih pendek (±1,3 ms): report datang berdekatan setelah tulisan; penyebabnya belum diketahui dan bukan bukti lag.
 - Latency read→submit tetap p99 ≤ 90 µs di semua skenario, termasuk `stress`.
+- Di **USB** tulisan jauh lebih lama: `write_output` p50 ±1,95 ms, p99 ±2,24 ms, max 2,28 ms. Tapi report USB datang tiap ±8 ms (jeda biasa p50 8,0 ms, min ±7,4 ms) dan tulisan dimulai tepat setelah satu report dibaca, jadi tulisan selesai sebelum report berikutnya. Jeda setelah tulis sama dengan jeda biasa (p50 8,0 ms, max 8,4 ms): tidak ada tambahan delay yang terukur. Latency read→submit p99 ≤ 90 µs.
 
 ## Tes 15. Interval report Bluetooth (PRD D7)
 
