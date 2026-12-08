@@ -3,6 +3,7 @@
 mod commands;
 mod hexline;
 mod render;
+mod watch;
 
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
@@ -64,6 +65,15 @@ enum Command {
     },
     /// Read the calibration feature report and print it as hex.
     Calib,
+    /// Reconnect test: wait for the controller to connect N times (switch it off and on).
+    Watch {
+        /// Stop after this many successful connections.
+        #[arg(long, default_value_t = 20)]
+        cycles: u32,
+        /// Give up after this many seconds.
+        #[arg(long, default_value_t = 900)]
+        timeout_secs: u64,
+    },
 }
 
 fn filter_from(allow: &[String]) -> Result<DeviceFilter> {
@@ -90,6 +100,10 @@ fn main() -> Result<()> {
             commands::rumble(&filter, cli.device, weak, strong, ms)
         }
         Command::Calib => commands::calib(&filter, cli.device),
+        Command::Watch {
+            cycles,
+            timeout_secs,
+        } => watch::watch(&filter, cli.device, cycles, timeout_secs),
     }
 }
 
@@ -125,6 +139,28 @@ mod tests {
                 out: None
             }
         ));
+    }
+
+    #[test]
+    fn parses_watch_with_defaults_and_overrides() {
+        let cli = Cli::try_parse_from(["ds4ctl", "watch"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Watch {
+                cycles: 20,
+                timeout_secs: 900
+            }
+        ));
+        let cli = Cli::try_parse_from(["ds4ctl", "watch", "--cycles", "3", "--timeout-secs", "60"])
+            .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Watch {
+                cycles: 3,
+                timeout_secs: 60
+            }
+        ));
+        assert!(Cli::try_parse_from(["ds4ctl", "watch", "--cycles", "x"]).is_err());
     }
 
     #[test]

@@ -229,6 +229,7 @@ Ukuran: **S** kecil · **M** sedang · **L** besar. Kolom "dites oleh" menunjukk
 - [ ] Reconnect setelah controller dimatikan/dinyalakan
 - [ ] Afza merekam `fixtures/bt_*.hex`
 - **Selesai kalau:** semua fitur M2 jalan juga lewat BT; 20× reconnect lancar.
+- Status 8 Des 2026: fase A selesai (kode + test tanpa hardware + langkah tes di `HARDWARE_TEST.md`, bagian Bluetooth). Ada: `Ds4Device::activate_bluetooth` (feature `0x02` dan `0x05`, output `0x11`, tunggu report penuh, tiap langkah dicatat), fallback kirim output via `HidD_SetOutputReport`, penghitung report (`ReportCounters`: full/minimal/bad_crc/missing_flag), peringatan mode degradasi, dan `ds4ctl watch --cycles N`. **Belum dicentang apa pun**: seluruhnya menunggu tes Bluetooth Afza (fase B) dan fixture `bt_*.hex` (fase C). Regresi USB lulus.
 
 ### M4 — `ds4-map` + `vpad` + pipeline headless · M · dites oleh: agent + Afza
 - [ ] `ds4-map`: mapping default §5, konversi axis, deadzone radial, remap, rumble scale

@@ -3,7 +3,18 @@
 use ds4_hid::{Bus, DeviceEntry};
 use std::fmt::Write;
 
-use ds4_proto::{BasicState, Buttons, InputState, Parsed};
+use ds4_proto::{BasicState, Buttons, InputState, Parsed, Transport};
+
+/// Shown when a controller only sends minimal reports (PRD FR-03).
+pub const DEGRADED_WARNING: &str = "warning: minimal reports only; sticks, buttons and triggers work,      but battery, touchpad and motion data are unavailable";
+
+/// Short name of a connection type.
+pub fn transport_name(transport: Transport) -> &'static str {
+    match transport {
+        Transport::Usb => "usb",
+        Transport::Bluetooth => "bluetooth",
+    }
+}
 
 const BUTTON_NAMES: [(Buttons, &str); 14] = [
     (Buttons::CROSS, "Cross"),
@@ -162,6 +173,13 @@ mod tests {
             .state(),
             ChargeState::Unknown
         ));
+    }
+
+    #[test]
+    fn transport_names() {
+        assert_eq!(transport_name(Transport::Usb), "usb");
+        assert_eq!(transport_name(Transport::Bluetooth), "bluetooth");
+        assert!(DEGRADED_WARNING.contains("minimal reports only"));
     }
 
     #[test]

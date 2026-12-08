@@ -118,3 +118,83 @@ Isi sekali, dari Tes 1 dan stiker di controller (CUH-ZCT1 = v1, CUH-ZCT2 = v2):
 | Model | Original/clone | PID | Catatan |
 |---|---|---|---|
 | DS4 v2 (PID `09cc`, REL `0100`, produk "Wireless Controller") | Belum diketahui, cek stiker CUH-ZCT2 | `09cc` | Nama produk dan release number ada di `list`. |
+
+---
+
+# Bluetooth (M3)
+
+Semua perintah sama dengan bagian USB. Bedanya, di Bluetooth `ds4ctl` lebih dulu **mengaktifkan mode penuh** (baca feature `0x02` dan `0x05`, kirim output `0x11`, tunggu report `0x11`) dan mencetak tiap langkahnya ke stderr, dengan awalan dua spasi. **Tempelkan log itu ke agent**, terutama kalau ada baris `failed` atau mode bukan `full`.
+
+## Persiapan Bluetooth
+
+- Cabut kabel USB dari controller dan matikan (tahan PS sekitar 10 detik). Controller yang tercolok USB memakai USB, bukan Bluetooth.
+- Tutup Steam dan DS4Windows seperti biasa.
+- Nyalakan dengan sekali tekan PS. Lightbar berkedip, lalu menyala tetap setelah tersambung. Dari data awal, PC ini sudah punya adapter Bluetooth dan "Wireless Controller" sudah tercatat, jadi mungkin sudah terpasang.
+- Kalau tidak tersambung: Pengaturan Windows > Bluetooth & perangkat > Tambahkan perangkat > Bluetooth. Tahan **Share + PS** sekitar 3 detik sampai lightbar berkedip cepat (dua kedipan berulang), lalu pilih "Wireless Controller". Tidak perlu admin.
+- `cargo run -p ds4ctl -- list` harus menampilkan satu baris `054c:09cc` (atau PID kamu) dengan BUS `bluetooth`. Kalau BUS `unknown`, tidak masalah, tebakan dari report dipakai, tapi catat itu.
+
+## Tes 6. Aktivasi dan dump terparse
+
+```
+cargo run -p ds4ctl -- list
+cargo run -p ds4ctl -- dump --count 300
+```
+
+Harapan, di stderr: empat baris aktivasi (`feature 0x02`, `feature 0x05`, `output 0x11`, `mode`), dengan `mode: full (first report 0x11, 78 bytes)`. Ringkasan akhir: `300 reports: full=300 minimal=0 rejected=0`. Selama jalan, tekan tombol dan gerakkan stick seperti Tes 2.
+
+Yang dicari:
+- `rejected` dan terutama `bad_crc`. Ini bukti pertama untuk seed CRC `0xA1` di report asli. Jika hampir semua report `bad_crc`, kabari agent dan **jangan** lanjut tes lain.
+- `mode: minimal` berarti controller tidak masuk mode penuh (peringatan "minimal reports only" akan tampil).
+- `output 0x11: ok via write` atau `via set_output_report` (metode kirim output yang berhasil).
+
+| Tanggal | Controller | Hasil | Mode | rejected / bad_crc | Metode output | Catatan |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+## Tes 7. Lightbar, rumble dan kalibrasi lewat Bluetooth
+
+```
+cargo run -p ds4ctl -- led FF0000
+cargo run -p ds4ctl -- led 0000FF
+cargo run -p ds4ctl -- rumble 255 0 500
+cargo run -p ds4ctl -- rumble 0 255 500
+cargo run -p ds4ctl -- calib
+```
+
+Harapan: warna berubah, getaran terasa (kecil lalu besar), dan `calib` mencetak satu baris hex 82 karakter (41 byte) diawali `05`. Tiap perintah mencetak langkah aktivasi lagi karena membuka controller dari awal.
+
+| Tanggal | Controller | Lightbar | Rumble | Calib (41 B, `05..`) | Catatan |
+|---|---|---|---|---|---|
+| | | | | | |
+
+## Tes 8. Capture fixture Bluetooth
+
+Sama seperti Tes 5 tetapi namanya `bt_*`. Tiap perintah berjalan sampai **Ctrl+C**, kecuali `bt_idle`.
+
+```
+cargo run -p ds4ctl -- dump --raw --count 200 --out fixtures/bt_idle.hex
+cargo run -p ds4ctl -- dump --raw --count 0 --out fixtures/bt_buttons.hex
+cargo run -p ds4ctl -- dump --raw --count 0 --out fixtures/bt_sticks.hex
+cargo run -p ds4ctl -- dump --raw --count 0 --out fixtures/bt_triggers.hex
+cargo run -p ds4ctl -- dump --raw --count 0 --out fixtures/bt_touch.hex
+```
+
+Gerakannya persis seperti Tes 5 (urutan tombol, stick, trigger, touchpad). Di mode raw, log aktivasi tetap tampil di stderr dan tidak masuk file. Kirim juga log itu.
+
+| Tanggal | Controller | Hasil | Catatan |
+|---|---|---|---|
+| | | | |
+
+## Tes 9. Reconnect 20 kali
+
+```
+cargo run -p ds4ctl -- watch --cycles 20
+```
+
+Perintah ini menunggu controller tersambung, mengaktifkannya, lalu menunggu sampai putus. Setiap kali muncul `connect #N` (mode dan waktu report pertama dalam ms), **matikan controller** (tahan PS sekitar 10 detik sampai lightbar mati), tunggu `lost after ...`, lalu **nyalakan lagi** dengan sekali tekan PS. Ulangi sampai `connect #20`. Berhenti otomatis setelah koneksi ke-20, atau setelah 900 detik (`--timeout-secs`).
+
+Harapan: ringkasan akhir `sessions: 20 (full 20, minimal 0), failed attempts: 0`. Tempel seluruh ringkasan dan kalau ada `attempt failed:`, baris-barisnya.
+
+| Tanggal | Controller | Sesi (full/minimal) | Gagal | Waktu report pertama (rata-rata/terlambat) | Catatan |
+|---|---|---|---|---|---|
+| | | | | | |

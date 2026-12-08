@@ -4,12 +4,19 @@ use ds4_proto::consts::{
     BT_CALIBRATION_ID, BT_CALIBRATION_LEN, BT_INPUT_ID, BT_OUTPUT_LEN, USB_CALIBRATION_ID,
     USB_CALIBRATION_LEN, USB_INPUT_ID, USB_INPUT_LEN,
 };
-use ds4_proto::{CalibrationReport, OutputState, Transport, build_output, parse_calibration};
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+use ds4_proto::{
+    CalibrationReport, OutputState, Transport, build_output, parse_calibration, parse_input,
+};
 use hidapi::{HidApi, HidDevice};
 
 use crate::Error;
+use crate::activation::{Activation, FeatureRead, OutputMethod};
 use crate::entry::DeviceEntry;
 use crate::filter::DeviceFilter;
+use crate::stats::LinkMode;
 
 /// Entry point: owns the `hidapi` context and the device list.
 pub struct Ds4Hid {
@@ -60,14 +67,29 @@ impl Ds4Hid {
         Ok(Ds4Device {
             dev,
             transport: entry.bus.transport(),
+            output_method: Cell::new(OutputMethod::Write),
         })
     }
+}
+
+/// How long [`Ds4Device::activate_bluetooth`] waits for a full report.
+const ACTIVATION_WAIT: Duration = Duration::from_secs(3);
+/// Buffer size SDL uses for feature reads; Windows may insist on a size at
+/// least as large as the biggest feature report of the collection.
+const FEATURE_BUF_LEN: usize = 64;
+
+/// A feature report as read from the device.
+struct RawFeature {
+    buffer_len: usize,
+    bytes: usize,
+    data: [u8; FEATURE_BUF_LEN],
 }
 
 /// An opened controller.
 pub struct Ds4Device {
     dev: HidDevice,
     transport: Option<Transport>,
+    output_method: Cell<OutputMethod>,
 }
 
 impl Ds4Device {
@@ -75,6 +97,12 @@ impl Ds4Device {
     #[must_use]
     pub fn transport(&self) -> Option<Transport> {
         self.transport
+    }
+
+    /// How output reports are being sent (changes if the Bluetooth fallback kicks in).
+    #[must_use]
+    pub fn output_method(&self) -> OutputMethod {
+        self.output_method.get()
     }
 
     /// Reads one input report into `buf` (report ID included).
@@ -108,27 +136,49 @@ impl Ds4Device {
         self.transport.ok_or(Error::UnknownTransport)
     }
 
-    /// Sends rumble and lightbar state.
+    /// Sends rumble and lightbar state. On Bluetooth, if `write` fails the
+    /// report is retried through `HidD_SetOutputReport`, and that method is
+    /// kept for later sends.
     ///
     /// # Errors
     ///
-    /// Fails when the transport is unknown, is Bluetooth (M3), or the write fails.
+    /// Fails when the transport is unknown or every send method fails.
     pub fn send_output(&self, out: &OutputState) -> Result<(), Error> {
         let transport = self.transport.ok_or(Error::UnknownTransport)?;
         let mut buf = [0u8; BT_OUTPUT_LEN];
-        let len = prepare_output(out, transport, &mut buf)?;
-        let sent = self.dev.write(&buf[..len])?;
-        if sent == len {
-            Ok(())
-        } else {
-            Err(Error::ShortWrite {
+        let len = build_output(out, transport, &mut buf);
+        self.write_report(&buf[..len], transport)
+    }
+
+    fn write_report(&self, data: &[u8], transport: Transport) -> Result<(), Error> {
+        if self.output_method.get() == OutputMethod::SetOutputReport {
+            return Ok(self.dev.send_output_report(data)?);
+        }
+        let first = match self.dev.write(data) {
+            Ok(sent) if sent == data.len() => Ok(()),
+            Ok(sent) => Err(Error::ShortWrite {
                 sent,
-                expected: len,
-            })
+                expected: data.len(),
+            }),
+            Err(e) => Err(Error::Hid(e)),
+        };
+        match (first, transport) {
+            (Ok(()), _) => Ok(()),
+            (Err(first_error), Transport::Bluetooth) => {
+                match self.dev.send_output_report(data) {
+                    Ok(()) => {
+                        self.output_method.set(OutputMethod::SetOutputReport);
+                        Ok(())
+                    }
+                    // Report the original failure: it is the one users should see first.
+                    Err(_) => Err(first_error),
+                }
+            }
+            (Err(e), Transport::Usb) => Err(e),
         }
     }
 
-    /// Reads the calibration feature report (raw).
+    /// Reads the calibration feature report (raw). On Bluetooth this is `0x05`.
     ///
     /// # Errors
     ///
@@ -139,26 +189,86 @@ impl Ds4Device {
             Transport::Usb => (USB_CALIBRATION_ID, USB_CALIBRATION_LEN),
             Transport::Bluetooth => (BT_CALIBRATION_ID, BT_CALIBRATION_LEN),
         };
-        let mut buf = [0u8; BT_CALIBRATION_LEN];
-        buf[0] = id;
-        let n = self.dev.get_feature_report(&mut buf[..len])?;
-        Ok(parse_calibration(&buf[..n], transport)?)
+        let raw = self
+            .read_feature(id, &[len, FEATURE_BUF_LEN])
+            .map_err(Error::Feature)?;
+        Ok(parse_calibration(&raw.data[..raw.bytes], transport)?)
+    }
+
+    /// Switches a Bluetooth controller into full report mode and reports what
+    /// happened step by step: read feature `0x02` and `0x05`, send `initial`
+    /// as output report `0x11`, then wait up to three seconds for a full input
+    /// report. Step failures are recorded, not fatal, so a hardware run shows
+    /// which step Windows or the controller refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotBluetooth`] when the controller is not known to be on Bluetooth.
+    pub fn activate_bluetooth(&mut self, initial: &OutputState) -> Result<Activation, Error> {
+        if self.transport != Some(Transport::Bluetooth) {
+            return Err(Error::NotBluetooth);
+        }
+        let mut act = Activation::empty();
+        act.feature_0x02 = self
+            .read_feature(USB_CALIBRATION_ID, &[FEATURE_BUF_LEN, USB_CALIBRATION_LEN])
+            .map(|r| r.summary());
+        act.feature_0x05 = self
+            .read_feature(BT_CALIBRATION_ID, &[FEATURE_BUF_LEN, BT_CALIBRATION_LEN])
+            .map(|r| r.summary());
+        act.output = self
+            .send_output(initial)
+            .map(|()| self.output_method.get())
+            .map_err(|e| e.to_string());
+
+        let deadline = Instant::now() + ACTIVATION_WAIT;
+        let mut buf = [0u8; 128];
+        while Instant::now() < deadline && act.mode != Some(LinkMode::Full) {
+            match self.read_input(&mut buf, 250) {
+                Ok(0) => {}
+                Ok(n) => {
+                    let report = &buf[..n];
+                    act.first_report.get_or_insert((report[0], n));
+                    match parse_input(report, Transport::Bluetooth) {
+                        Ok(parsed) => act.mode = Some(LinkMode::of(&parsed)),
+                        Err(_) => act.rejected += 1,
+                    }
+                }
+                Err(e) => {
+                    act.read_error = Some(e.to_string());
+                    break;
+                }
+            }
+        }
+        Ok(act)
+    }
+
+    /// Reads a feature report, trying each buffer length in turn until one works.
+    fn read_feature(&self, id: u8, lens: &[usize]) -> Result<RawFeature, String> {
+        let mut errors = Vec::new();
+        for &len in lens {
+            let mut data = [0u8; FEATURE_BUF_LEN];
+            data[0] = id;
+            match self.dev.get_feature_report(&mut data[..len]) {
+                Ok(bytes) => {
+                    return Ok(RawFeature {
+                        buffer_len: len,
+                        bytes,
+                        data,
+                    });
+                }
+                Err(e) => errors.push(format!("buffer {len}: {e}")),
+            }
+        }
+        Err(errors.join("; "))
     }
 }
 
-/// Builds the bytes for an output report, refusing transports we cannot drive yet.
-///
-/// # Errors
-///
-/// [`Error::BluetoothUnsupported`] for Bluetooth until M3.
-pub fn prepare_output(
-    out: &OutputState,
-    transport: Transport,
-    buf: &mut [u8; BT_OUTPUT_LEN],
-) -> Result<usize, Error> {
-    match transport {
-        Transport::Usb => Ok(build_output(out, transport, buf)),
-        Transport::Bluetooth => Err(Error::BluetoothUnsupported),
+impl RawFeature {
+    fn summary(&self) -> FeatureRead {
+        FeatureRead {
+            buffer_len: self.buffer_len,
+            bytes: self.bytes,
+        }
     }
 }
 
@@ -178,7 +288,6 @@ pub fn transport_from_report(report: &[u8]) -> Option<Transport> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ds4_proto::Rgb;
 
     #[test]
     fn transport_guess_from_reports() {
@@ -194,28 +303,5 @@ mod tests {
         );
         assert_eq!(transport_from_report(&[0x05; 32]), None);
         assert_eq!(transport_from_report(&[]), None);
-    }
-
-    #[test]
-    fn usb_output_is_prepared() {
-        let out = OutputState {
-            led: Rgb { r: 9, g: 8, b: 7 },
-            ..OutputState::default()
-        };
-        let mut buf = [0u8; BT_OUTPUT_LEN];
-        assert_eq!(prepare_output(&out, Transport::Usb, &mut buf).unwrap(), 32);
-        assert_eq!(buf[0], 0x05);
-        assert_eq!(&buf[6..9], &[9, 8, 7]);
-    }
-
-    #[test]
-    fn bluetooth_output_is_refused_until_m3() {
-        let mut buf = [0u8; BT_OUTPUT_LEN];
-        let err = prepare_output(&OutputState::default(), Transport::Bluetooth, &mut buf);
-        assert!(matches!(err, Err(Error::BluetoothUnsupported)));
-        assert!(
-            buf.iter().all(|&b| b == 0),
-            "nothing is written when refused"
-        );
     }
 }
